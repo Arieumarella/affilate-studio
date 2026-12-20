@@ -179,8 +179,17 @@ function assertGflowSuccess(res: GflowRunResult, label: string): GflowCommandOut
 
   if (charged === 'maybe' || nextAction === 'reconcile') {
     const op = parsed?.operation_id || parsed?.media_id || 'unknown';
+    const detail =
+      nestedProblem?.detail ||
+      nestedError?.detail ||
+      parsed?.error_message ||
+      parsed?.failure_reasons?.join(', ') ||
+      res.stderr.trim() ||
+      res.stdout.trim() ||
+      '';
+    const shortDetail = detail.length > 600 ? detail.slice(-600) : detail;
     throw new Error(
-      `[NO_RETRY] ${label} timeout/ambigu di Google Flow (charged=maybe, operation_id=${op}). Cek riwayat Flow dulu agar kredit tidak terpotong dua kali.`,
+      `[NO_RETRY] ${label} timeout/ambigu di Google Flow (charged=maybe, operation_id=${op}).${shortDetail ? ` Detail: ${shortDetail}` : ''} Cek riwayat Flow dulu agar kredit tidak terpotong dua kali.`,
     );
   }
 
@@ -246,8 +255,6 @@ export function buildExtendArgs(params: {
     'extend',
     params.source,
     params.prompt,
-    '--aspect',
-    '9:16',
     '--yes',
     '--out-file',
     params.outFile,
@@ -359,6 +366,10 @@ export class GoogleFlowCliAdapter {
         });
         console.log(`[gflow] Scene ${sc.scene_no} (i2v) mulai...`);
         const res = await this.runner(args, ctx.config);
+        if (res.exitCode !== 0) {
+          console.error(`[gflow] Raw stderr (i2v):`, res.stderr.slice(-1500));
+          console.error(`[gflow] Raw stdout (i2v):`, res.stdout.slice(-1500));
+        }
         out = assertGflowSuccess(res, `Scene ${sc.scene_no} (i2v)`);
       } else {
         const source = lastMediaId || lastClipPath!;
@@ -373,6 +384,10 @@ export class GoogleFlowCliAdapter {
         });
         console.log(`[gflow] Scene ${sc.scene_no} (extend dari ${source}) mulai...`);
         const res = await this.runner(args, ctx.config);
+        if (res.exitCode !== 0) {
+          console.error(`[gflow] Raw stderr (extend):`, res.stderr.slice(-1500));
+          console.error(`[gflow] Raw stdout (extend):`, res.stdout.slice(-1500));
+        }
         out = assertGflowSuccess(res, `Scene ${sc.scene_no} (extend)`);
       }
 
