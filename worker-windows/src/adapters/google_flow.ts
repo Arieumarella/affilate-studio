@@ -159,6 +159,24 @@ export async function defaultGflowRunner(
   }
 }
 
+export function isSafePreSubmitTimeout(res: GflowRunResult): boolean {
+  const text = [
+    res.parsed?.problem?.detail,
+    res.parsed?.error?.detail,
+    res.parsed?.error_message,
+    res.stderr,
+    res.stdout,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+  return text.includes('nothing was clicked or submitted');
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function assertGflowSuccess(res: GflowRunResult, label: string): GflowCommandOutput {
   const parsed = res.parsed;
   const nestedError = parsed?.error;
@@ -288,9 +306,16 @@ export function extractProjectIdFromUrl(url: string | null | undefined): string 
 
 export class GoogleFlowCliAdapter {
   private readonly runner: GflowRunner;
+  private readonly settleDelayMs: number;
+  private readonly retryDelayMs: number;
 
-  constructor(runner: GflowRunner = defaultGflowRunner) {
+  constructor(
+    runner: GflowRunner = defaultGflowRunner,
+    opts?: { settleDelayMs?: number; retryDelayMs?: number },
+  ) {
     this.runner = runner;
+    this.settleDelayMs = opts?.settleDelayMs ?? 6000;
+    this.retryDelayMs = opts?.retryDelayMs ?? 10_000;
   }
 
   async handleFlowRender(
@@ -394,12 +419,41 @@ export class GoogleFlowCliAdapter {
           projectId,
         });
         console.log(`[gflow] Scene ${sc.scene_no} (extend dari ${source}) mulai...`);
-        const res = await this.runner(args, ctx.config);
-        if (res.exitCode !== 0) {
-          console.error(`[gflow] Raw stderr (extend):`, res.stderr.slice(-1500));
-          console.error(`[gflow] Raw stdout (extend):`, res.stdout.slice(-1500));
+        // Give Flow a brief moment to settle newly generated clips before opening editor.
+        if (this.settleDelayMs > 0) {
+          await sleepMs(this.settleDelayMs);
         }
-        out = assertGflowSuccess(res, `Scene ${sc.scene_no} (extend)`);
+
+        const maxAttempts = 3;
+        let res: GflowRunResult | null = null;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          if (ctx.shouldStopNow()) {
+            throw new Error('Dihentikan paksa oleh user saat render Google Flow.');
+          }
+          res = await this.runner(args, ctx.config);
+          if (res.exitCode === 0) break;
+
+          console.error(
+            `[gflow] Raw stderr (extend attempt ${attempt}/${maxAttempts}):`,
+            res.stderr.slice(-1500),
+          );
+          console.error(
+            `[gflow] Raw stdout (extend attempt ${attempt}/${maxAttempts}):`,
+            res.stdout.slice(-1500),
+          );
+
+          if (attempt < maxAttempts && isSafePreSubmitTimeout(res)) {
+            console.warn(
+              `[gflow] Editor Flow lambat sebelum submit (0 kredit terpakai). Retry Scene ${sc.scene_no} (${attempt + 1}/${maxAttempts}) dalam ${Math.round(this.retryDelayMs / 1000)} detik...`,
+            );
+            if (this.retryDelayMs > 0) {
+              await sleepMs(this.retryDelayMs);
+            }
+            continue;
+          }
+          break;
+        }
+        out = assertGflowSuccess(res!, `Scene ${sc.scene_no} (extend)`);
       }
 
       if (out.project_id && !projectId) {
