@@ -1,43 +1,68 @@
-# AGENTS.md — Aturan Pengembangan untuk Antigravity
+# AGENTS.md — Aturan Pengembangan untuk Coding Agent (Antigravity / OpenCode)
 
-Bacalah `PRD.md` dan `SPEC.md` secara menyeluruh sebelum mulai menulis atau mengubah kode.
+Bacalah `README.md`, `product_requirements_document_prd.md`, dan `technical_specification_spec.md` secara menyeluruh sebelum mulai menulis atau mengubah kode.
 
-## 1. Alur Kerja Bertahap (Wajib)
-- **Jangan membangun seluruh proyek sekaligus.** Kerjakan per milestone berurutan dan tunggu konfirmasi user setiap selesai 1 milestone:
-  1. `studio-api/` (Rust + migrasi SQLite + `scoring.rs` + `cargo test`)
-  2. `studio-web/` (UI responsif + build statis + embed via `rust-embed`)
-  3. `worker-windows/` (daemon, `media.ts`, `mock.ts`, `start-worker.bat`)
-  4. Adapter `tiktok_affiliate.ts` & `shopee_affiliate.ts` (setelah user kirim selector F12)
-  5. Adapter `gemini_web.ts` & `google_flow.ts` (setelah user kirim selector F12)
-  6. Packaging (`cargo zigbuild` ARM64, template `systemd` STB, dan script kemas ZIP worker)
+> **Catatan nama file:** Di root repo, nama file asli adalah `product_requirements_document_prd.md`, `technical_specification_spec.md`, dan `agent_rules_guidelines_agents.md` (bukan `PRD.md` / `SPEC.md` / `AGENTS.md`).
+
+## 1. Status Milestone Terkini & Alur Kerja
+Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hanya item yang masih `PENDING`:
+
+1. **[SELESAI]** `studio-api/` (Rust Axum `0.8` + SQLite WAL + `scoring.rs` + limit upload `50 MB` + endpoint worker context/ref + `13/13` `cargo test` lulus).
+2. **[SELESAI]** `studio-web/` (React 18 + Vite 6 + Tailwind v4 + embed via `rust-embed`, SPA fallback + JSON `404` untuk `/api/*`).
+3. **[SELESAI]** `worker-windows/` (daemon dengan background heartbeat saat render panjang, `media.ts` FFmpeg normalisasi path Windows, `mock.ts`, `lock.ts`, `browser.ts`, `login_helper.ts`, `start-worker.bat`, `login-sekali.bat`, `login-gflow.bat`).
+4. **[PENDING — lanjutkan di sini]** Adapter `tiktok_affiliate.ts` & `shopee_affiliate.ts` (setelah user kirim selector F12 untuk `config/tiktok_affiliate_selectors.json` & `config/shopee_affiliate_selectors.json`).
+5. **[SEBAGIAN SELESAI]**
+   - **5a. Google Flow (`google_flow.ts` via `gflow-cli`) — [SELESAI & LIVE-VERIFIED]** — *jangan diganti dengan Playwright selector*.
+   - **5b. Gemini Web (`gemini_web.ts`) — [PENDING]** (setelah user kirim selector F12 untuk `config/gemini_selectors.json`).
+6. **[SELESAI & DEPLOYED]** Packaging (`deploy/build-stb-arm64.ps1`, `deploy/pack-worker-zip.ps1`, template `systemd`, Cloudflare ingress). STB #1 sudah menjalankan **`v0.1.1`** (`SHA256: 7B48FFFF3965243B7F63756A6F6E28919991A387B33DD1D3899F164D5265944C`), worker Windows terhubung `IDLE_STANDBY`/`Live` dalam mode `WORKER_MODE=hybrid`.
 
 ## 2. Aturan Keamanan & Arsitektur (Ketat)
-- **Server Rust (`studio-api`) wajib bind ke `127.0.0.1:8080`**, dilarang bind ke `0.0.0.0`.
+- **Server Rust (`studio-api`) wajib bind ke `127.0.0.1:<PORT>`**, dilarang bind ke `0.0.0.0` (`config.rs` menolak startup bila `HOST != 127.0.0.1`). Port default template adalah `8787`, STB aktif saat ini memakai port kosong yang tidak bentrok (`8788`).
 - **Dilarang hardcode secret/token** (`ADMIN_TOKEN`, `WORKER_TOKEN`, `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`).
-- Gunakan **constant-time comparison** untuk validasi bearer token.
-- Route `/api/media/{id}` wajib memvalidasi path kanonikal (*anti path traversal*), mendukung HTTP `Range`, dan mengirim header `Cache-Control: private`.
+- Gunakan **constant-time comparison** (`subtle::ConstantTimeEq`) untuk validasi bearer token & CF Access service token.
+- Route `/api/media/{id}` dan `/api/worker/media/{id}` wajib memvalidasi path kanonikal (*anti path traversal*), mendukung HTTP `Range` (`206 Partial Content`), dan mengirim header `Cache-Control: private`.
+- Limit body JSON `/api/worker/complete` wajib tetap besar (`50 MB` via `DefaultBodyLimit::max(50 * 1024 * 1024)`) karena upload preview video 3 scene dalam base64 melebihi batas default Axum `2 MB`.
 - **Jangan menyentuh `/root/.hermes-cuan/SENT_IDEAS.md`** (arsip B2C lama).
-- **Dilarang mendesain/meng-generate gambar produk pengganti menggunakan AI.** Foto referensi yang dikirim ke Gemini Web & Google Flow wajib berasal dari file asli `product_images` (`is_selected = 1`).
+- **Jangan pernah compile Rust/Node di STB #1.** Cross-compile ARM64 selalu di laptop dev (`deploy\build-stb-arm64.ps1`).
+- **Dilarang mendesain/meng-generate gambar produk pengganti menggunakan AI.** Foto referensi yang dikirim ke Gemini Web & Google Flow (`gflow video i2v`) wajib berasal dari file asli `product_images` (`is_selected = 1`).
 - **Dilarang melewati validasi link & foto.** Jika `product_url` kosong atau foto terpilih belum lolos skor, set status **`RESEARCH_INCOMPLETE`**.
 - **Jangan mengarang harga/diskon** di template prompt Gemini; wajib pisahkan caption & hashtag TikTok vs Shopee.
+- **Jangan meng-commit folder `gflow-cli/`** (repo pihak ketiga bersarang, sudah masuk `.gitignore`) atau binary/ZIP hasil build (`dist-packages/`).
 
 ## 3. Aturan Kode `worker-windows` (Khusus Laptop Istri)
-- Semua selector DOM untuk **TikTok Affiliate**, **Shopee Affiliate**, **Gemini Web**, dan **Google Flow** **wajib** disimpan di file JSON di dalam `config/`. Dilarang hardcode CSS selector/XPath di file `.ts`.
-- Selalu jalankan `chromium.launchPersistentContext` dengan `headless: false` dan profil terisolasi (`CHROME_PROFILE_DIR`).
-- Saat terdeteksi login/2FA/CAPTCHA (`AUTH_REQUIRED`), **jangan menutup jendela browser** agar user bisa menyelesaikannya langsung lalu klik *Lanjutkan*.
-- Gunakan `worker.lock` untuk mencegah bentrok profil Chromium.
-- `worker-windows/package.json` wajib menaruh `playwright` dan `dotenv` di `dependencies`, dan hasil `tsc` masuk ke `dist/` sehingga `start-worker.bat` di laptop istri cukup menjalankan `node dist\daemon.js`.
+- Semua selector DOM untuk **TikTok Affiliate**, **Shopee Affiliate**, dan **Gemini Web** **wajib** disimpan di file JSON di dalam `config/`. Dilarang hardcode CSS selector/XPath di file `.ts`.
+- **Google Flow menggunakan `gflow-cli` (`worker-windows/src/adapters/google_flow.ts`)**, bukan selector Playwright (`flow_selectors.json` tidak dipakai untuk render; dibiarkan hanya sebagai referensi lama).
+  - Wajib selalu pakai `GFLOW_CLI_EXIT_CODES=2`, `GFLOW_CLI_HOME` terisolasi, dan profil dari `GFLOW_PROFILE` *(catatan: `gflow auth login --browser chrome` menamai folder profil otomatis dari akun Google, mis. `profile_<nama>`, bukan selalu `profile_default`)*.
+  - **`video extend` di `flow.google.com`:** **jangan kirim `--ref`** (picu `ReferenceNotFoundError` di media picker), **jangan kirim `--aspect`** (mengikuti klip sumber), dan **wajib default `--browser-visibility headed`** (`GFLOW_EXTEND_VISIBILITY=headed`) untuk mencegah timeout headless `charged=maybe`.
+  - **Omni extend** menumbuhkan klip *in-place* pada `media_id` yang sama (`macaron_cookie_extend_4s`, ~12 kredit/segmen); pertahankan logika `grewInPlace` agar tidak menggandakan klip.
+  - **Auto-retry aman:** ulang otomatis maks `3×` (jeda awal `6s`, backoff `10s`) **hanya** bila output secara eksplisit menyebut `"nothing was clicked or submitted"` (seperti timeout RPC `Zzl0ze` 30s — 0 kredit terpakai).
+  - **Anti double-billing:** selain kasus di atas, bila `charged === "maybe"` atau `next_action === "reconcile"`, wajib berhenti dengan error **`[NO_RETRY]`** dan menyertakan detail error mentah (`stderr`/`stdout`/`problem.detail`).
+  - **Auth mapping:** `exit_code === 3` **atau** `error.next_action === "reauth"` (termasuk `exit_code === 2` `ProfileDirectoryNotFound`) wajib dipetakan ke `AuthRequiredError` (`PAUSED_AUTH`).
+- Untuk adapter Playwright (**TikTok/Shopee/Gemini**), selalu jalankan `chromium.launchPersistentContext` dengan `headless: false` dan profil terisolasi (`CHROME_PROFILE_DIR`).
+- Saat terdeteksi login/2FA/CAPTCHA (`AUTH_REQUIRED`), **jangan menutup jendela browser** agar user bisa menyelesaikannya langsung lalu klik *Sudah Beres, Lanjutkan*.
+- Gunakan `worker.lock` (`src/lock.ts`) untuk mencegah bentrok profil Chromium.
+- Pertahankan **background heartbeat timer** di `daemon.ts` selama job panjang berjalan agar status dashboard tetap `RUNNING`/`Live` dan perintah `STOP_NOW`/`STOP_GRACEFUL` tetap diterima.
+- `worker-windows/package.json` wajib menaruh `playwright` dan `dotenv` di `dependencies`, dan hasil `tsc` masuk ke `dist/` sehingga `start-worker.bat` cukup menjalankan `node dist\daemon.js`.
+- **Saat update worker di laptop istri**, cukup timpa folder **`C:\affiliate-worker\dist\`** saja (jangan timpa `config\worker.env`, `gflow_home\`, `chrome_profile\`, atau `node_modules\`).
 
 ## 4. Aturan SQLite, Skoring & Pengujian Rust (`cargo test`)
-- Aktifkan `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;` dan `busy_timeout`.
+- Aktifkan `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;` dan `busy_timeout = 5000`.
 - Semua operasi `worker_claim`, `heartbeat` (`desired_action`), dan `/api/items/{id}/action` wajib memakai transaksi **`BEGIN IMMEDIATE`**.
-- Gunakan `rusqlite` fitur `bundled` agar *cross-compile* ke `aarch64-unknown-linux-musl` berjalan mulus.
-- Wajib menulis `cargo test` untuk:
+- Gunakan `rusqlite` fitur `bundled` agar cross-compile ke `aarch64-unknown-linux-musl` berjalan mulus.
+- `cargo test` wajib mencakup:
   1. Parser angka Indonesia (`"1,2 rb"` → `1200`, `"3,5 jt"` → `3500000`).
-  2. Perhitungan `weighted_rating` (memastikan `4.8` dengan `2000` ulasan mengalahkan `5.0` dengan `5` ulasan).
+  2. Perhitungan `weighted_rating` (`4.8` dengan `2000` ulasan mengalahkan `5.0` dengan `5` ulasan).
   3. Perhitungan `velocity_per_day` (`delta_snapshot` vs fallback `sold_30d_proxy` / `bestseller_rank`).
-  4. Fallback peringkat toko `#1 -> #2` bila foto `#1` gagal skor kebersihan.
+  4. Fallback peringkat toko `#1 → #2` bila foto `#1` gagal skor kebersihan.
   5. *Double-tap* `approve` (`409 Conflict`) dan *regen* dari Scene 2 (`STALE` hanya pada scene `>= 2`).
+  6. Auth isolation + CF Access service token, gate `RESEARCH_INCOMPLETE`, path traversal (`403`), embedded UI + JSON `404`, worker context & ref media, dan upload `/api/worker/complete` > `2 MB`.
 
-## 5. `.gitignore` Wajib
-Kecualikan: `.env`, `worker.env`, `*.db`, `*.db-wal`, `*.db-shm`, `target/`, `node_modules/`, `dist/`, `chrome_profile/`, `raw_videos/`, `debug_artifacts/`, `worker.lock`.
+## 5. Catatan Lingkungan Laptop Dev (Windows)
+- Host Rust adalah `stable-x86_64-pc-windows-gnu`; C compiler/linker ada di **`C:\w64devkit\w64devkit\bin`** (tambahkan ke `PATH` sesi saat menjalankan `cargo test` / `build-stb-arm64.ps1`).
+- Toolchain cross-compile ARM64 sudah terpasang: **`zig 0.17.1`**, **`cargo-zigbuild 0.25.1`**, target **`aarch64-unknown-linux-musl`**.
+- GitHub CLI (`gh`) **belum** terpasang di laptop dev — Release & upload asset binary ARM64/ZIP dilakukan manual lewat web GitHub UI (tag Git ≠ GitHub Release!).
+- Repo GitHub: `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, tag `v0.1.0` & `v0.1.1`).
+- FFmpeg dan Node.js v24 tersedia di laptop dev; Python sistem laptop dev adalah 3.10.6 (di laptop worker istri, `gflow-cli` diinstal via `uv` yang otomatis mengunduh Python 3.11+).
+
+## 6. `.gitignore` Wajib
+Kecualikan: `.env`, `worker.env`, `*.db`, `*.db-wal`, `*.db-shm`, `target/`, `node_modules/`, `dist/`, `dist-packages/`, `*.tsbuildinfo`, `chrome_profile/`, `gflow_home/`, `raw_videos/`, `debug_artifacts/`, `worker.lock`, `gflow-cli/`.

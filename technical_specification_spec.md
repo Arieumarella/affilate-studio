@@ -6,161 +6,186 @@
 [HP / Browser User]
        │ HTTPS
        ▼
-[Cloudflare Edge + Cloudflare Access (Email OTP / SSO)]
+[Cloudflare Edge (Tunnel + opsional Cloudflare Access Email OTP / Service Token)]
        │ Encrypted Tunnel
        ▼
-[STB #1: cloudflared] ──► http://127.0.0.1:8080 (loopback only)
+[STB #1: cloudflared] ──► http://127.0.0.1:<PORT> (loopback only; default template 8787, aktif 8788)
                              │
                              ▼
-                  [studio-api (1 Rust Binary)]
-                  ├── Axum HTTP + SSE (keepalive 20s)
-                  ├── SQLite WAL (rusqlite bundled)
-                  ├── Embedded UI (React + Vite via rust-embed)
+                  [studio-api v0.1.1 (1 Rust Binary, 4.95 MB)]
+                  ├── Axum 0.8 HTTP + SSE (keepalive 20s) + 50 MB limit pada /api/worker/complete
+                  ├── SQLite WAL (rusqlite 0.32 bundled)
+                  ├── Embedded UI (React 18 + Vite 6 + Tailwind v4 via rust-embed)
                   └── Local Media Dir (product_images, preview 720p, thumbs)
                              ▲
-                             │ HTTPS + CF Service Token + Bearer WORKER_TOKEN
-                             │ (Pull / Heartbeat tiap 4 detik)
-                  [Laptop Istri (Windows)]
-                  ├── C:\affiliate-worker\dist\daemon.js (Node.js LTS)
-                  ├── Playwright Chromium (headed, persistent profile)
-                  │    ├── Riset: TikTok Shop Affiliate / Shopee Affiliate (read-only)
-                  │    ├── Prompt & Photo Vision: Gemini Web (gemini.google.com/app)
-                  │    └── Render: Google Flow (labs.google/fx/tools/flow)
-                  ├── FFmpeg (preview 720p +faststart, thumb, concat)
+                             │ HTTPS + Bearer WORKER_TOKEN (+ opsional CF Service Token)
+                             │ (Pull / Heartbeat tiap 4 detik, tetap hidup saat render panjang)
+                  [Laptop Istri (Windows) — C:\affiliate-worker]
+                  ├── dist\daemon.js (Node.js LTS, WORKER_MODE=mock|hybrid|live)
+                  ├── Playwright Chromium (headed, persistent chrome_profile)
+                  │    ├── Riset: TikTok Shop Affiliate / Shopee Affiliate (PENDING F12)
+                  │    └── Prompt & Photo Vision: Gemini Web (PENDING F12)
+                  ├── gflow-cli v0.120.0 (via uv, GFLOW_CLI_HOME=C:\affiliate-worker\gflow_home)
+                  │    ├── Scene 1: `gflow video i2v` (9:16, veo-lite, headless/auto)
+                  │    └── Scene 2..N: `gflow video extend` (headed, tanpa --ref/--aspect, in-place)
+                  ├── FFmpeg (concatClips, preview 720p +faststart, thumb JPG)
                   └── raw_videos/ (arsip .mp4 asli, auto-clean 7–14 hari)
 ```
 
-## 2. Struktur Monorepo (`affiliate-studio`)
+## 2. Struktur Monorepo (`affilate-studio`)
 ```text
-affiliate-studio/
-├── PRD.md
-├── SPEC.md
-├── AGENTS.md
+affilate-studio/
+├── README.md
+├── product_requirements_document_prd.md
+├── technical_specification_spec.md
+├── agent_rules_guidelines_agents.md
 ├── .gitignore
-├── studio-api/                  # Rust (Axum + rusqlite bundled + rust-embed)
+├── studio-api/                  # Rust (Axum 0.8 + rusqlite bundled + rust-embed)
 │   ├── Cargo.toml
+│   ├── Cargo.lock
 │   ├── migrations/
 │   │   └── 001_init.sql
+│   ├── src/
+│   │   ├── main.rs              # Bind 127.0.0.1:<PORT>, graceful shutdown
+│   │   ├── lib.rs               # build_router(), 50MB limit /api/worker/complete, SPA fallback
+│   │   ├── config.rs            # Env loader (tolak HOST != 127.0.0.1)
+│   │   ├── error.rs             # AppError -> HTTP status JSON
+│   │   ├── auth.rs              # Constant-time Bearer + opsional CF Access token
+│   │   ├── db.rs                # WAL pragmas + BEGIN IMMEDIATE helper
+│   │   ├── models.rs            # DTO & AutoPickConfig defaults
+│   │   ├── scoring.rs           # Parser rb/jt, weighted_rating, velocity delta, auto-pick + fallback
+│   │   ├── state.rs             # AppState + SSE broadcast channel
+│   │   └── routes/
+│   │       ├── mod.rs
+│   │       ├── health.rs
+│   │       ├── events.rs
+│   │       ├── keywords.rs
+│   │       ├── items.rs
+│   │       ├── media.rs         # Admin & worker media route (Range 206, anti traversal)
+│   │       ├── settings.rs
+│   │       ├── static_ui.rs     # rust-embed ../studio-web/dist
+│   │       └── worker.rs        # heartbeat, claim, candidates, context, complete
+│   └── tests/
+│       └── api_and_scoring.rs   # 13 unit & integration tests
+├── studio-web/                  # React 18 + TypeScript + Vite 6 + Tailwind v4 -> dist/
 │   └── src/
-│       ├── main.rs
-│       └── scoring.rs           # Parser rb/jt, weighted_rating, velocity delta, auto-pick
-├── studio-web/                  # Frontend React + Vite + Tailwind (build -> dist/)
-└── worker-windows/              # TypeScript -> compile ke dist/ untuk laptop istri
-    ├── package.json
-    ├── tsconfig.json
-    ├── config/
-    │   ├── worker.env.example
-    │   ├── auto_pick_config.json
-    │   ├── gemini_prompt_template.txt
-    │   ├── gemini_selectors.json
-    │   ├── flow_selectors.json
-    │   ├── tiktok_affiliate_selectors.json
-    │   └── shopee_affiliate_selectors.json
-    ├── src/
-    │   ├── daemon.ts
-    │   ├── media.ts
-    │   └── adapters/
-    │       ├── mock.ts
-    │       ├── tiktok_affiliate.ts
-    │       ├── shopee_affiliate.ts
-    │       ├── gemini_web.ts
-    │       └── google_flow.ts
-    ├── start-worker.bat         # menjalankan `node dist\daemon.js`
-    └── login-sekali.bat         # membuka Chromium profil khusus untuk login awal
+│       ├── api.ts, types.ts, App.tsx, main.tsx, index.css
+│       ├── hooks/ (useMediaUrl.ts, useStudioEvents.ts)
+│       └── components/ (AuthGate, Badge, OverviewBar, QcDeskView, KeywordsView, QueueView, SettingsView)
+├── worker-windows/              # TypeScript -> dist/ untuk laptop istri
+│   ├── package.json             # playwright & dotenv di dependencies
+│   ├── package-lock.json
+│   ├── tsconfig.json
+│   ├── config/
+│   │   ├── worker.env.example
+│   │   ├── auto_pick_config.json
+│   │   ├── gemini_prompt_template.txt
+│   │   ├── gemini_selectors.json
+│   │   ├── flow_selectors.json  # legacy (tidak dipakai; diganti gflow-cli)
+│   │   ├── tiktok_affiliate_selectors.json
+│   │   └── shopee_affiliate_selectors.json
+│   ├── src/
+│   │   ├── daemon.ts            # loop serial + background heartbeat interval saat render
+│   │   ├── config.ts            # env loader (WORKER_MODE, GFLOW_* vars)
+│   │   ├── api.ts               # heartbeat, claim, candidates, itemContext, downloadRef, complete
+│   │   ├── lock.ts              # PID-based worker.lock
+│   │   ├── browser.ts           # launchPersistentContext(headless: false)
+│   │   ├── login_helper.ts      # Pembuka 4 tab login awal (Playwright)
+│   │   ├── media.ts             # FFmpeg preview 720p +faststart, thumb, concat (path '/'), cleanup
+│   │   └── adapters/
+│   │       ├── types.ts         # WorkerAdapter + AuthRequiredError
+│   │       ├── mock.ts          # SELESAI
+│   │       ├── google_flow.ts   # SELESAI & LIVE-VERIFIED (wrapper gflow-cli)
+│   │       ├── tiktok_affiliate.ts  # PENDING (Milestone 4)
+│   │       ├── shopee_affiliate.ts  # PENDING (Milestone 4)
+│   │       └── gemini_web.ts        # PENDING (Milestone 5b)
+│   ├── start-worker.bat         # menjalankan `node dist\daemon.js`
+│   ├── login-gflow.bat          # login Google Flow via `gflow auth login --browser chrome`
+│   └── login-sekali.bat         # login Playwright (TikTok/Shopee/Gemini)
+└── deploy/
+    ├── README.md
+    ├── build-stb-arm64.ps1      # build studio-web + cargo zigbuild ARM64 musl
+    ├── pack-worker-zip.ps1      # build worker + ZIP bersih (24.6 KB)
+    └── systemd/
+        ├── studio-api.service
+        ├── studio-api.env.example
+        └── cloudflared-ingress.example.yml
 ```
 
+*(Folder `gflow-cli/` lokal di mesin dev adalah checkout pihak ketiga dan dikecualikan di `.gitignore`.)*
+
 ## 3. Skema Database SQLite (`001_init.sql`)
-Wajib mengaktifkan:
+Aktif pada setiap koneksi:
 ```sql
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA foreign_keys = ON;
+PRAGMA busy_timeout = 5000;
 ```
 
 ### Tabel Inti
-1. **`research_keywords`**:
-   - `id`, `keyword`, `niche`, `platform_target` (`tiktok|shopee|both`), `status` (`PENDING|SEARCHING|SEARCHED|FAILED`), `source` (`hermes_cron|telegram|manual`), `created_at`.
-2. **`products`**:
-   - `id`, `fingerprint UNIQUE`, `source`, `title`, `physical_notes`, `cooldown_until`, `created_at`.
-3. **`platform_listings`**:
-   - `id`, `product_id REFERENCES products(id)`, `platform` (`tiktok|shopee`), `is_primary` (`0|1`), `match_status` (`PRIMARY|VERIFIED_MATCH|UNVERIFIED|NOT_MATCHED`),
-   - `shop_name`, `product_url`, `affiliate_url`, `price_snapshot`,
-   - `commission_snapshot`, `commission_pct REAL`, `commission_xtra INTEGER DEFAULT 0`,
-   - `rating_snapshot REAL`, `review_count_snapshot INTEGER`, `shop_rating_snapshot REAL`, `shop_badge TEXT`,
-   - `sold_total_snapshot INTEGER`, `sold_30d_snapshot INTEGER`, `rank_position INTEGER`,
-   - `weighted_rating REAL`, `velocity_per_day REAL`, `velocity_source TEXT` (`delta_snapshot|sold_30d_proxy|bestseller_rank`),
-   - `selection_score REAL`, `selection_reason TEXT`, `stock_ok INTEGER DEFAULT 1`, `snapshot_at`.
-4. **`listing_snapshots`** (riwayat untuk menghitung laju penjualan riil antar sesi):
-   - `id`, `platform`, `product_url`, `sold_total INTEGER`, `sold_30d INTEGER`, `review_count INTEGER`, `rating REAL`, `commission_pct REAL`, `captured_at`.
-   - Index: `(platform, product_url, captured_at DESC)`.
-5. **`product_images`**:
-   - `id`, `product_id`, `listing_id`, `slide_no`, `local_path`, `width INTEGER`, `height INTEGER`, `quality_score REAL`, `quality_reason TEXT`, `is_selected INTEGER DEFAULT 0`.
-6. **`content_items`**:
-   - `id`, `product_id`, `primary_listing_id REFERENCES platform_listings(id)`,
-   - `status` (`DRAFTED|RENDERING|PENDING_QC|APPROVED|UPLOADED|REJECTED|EXPIRED|RESEARCH_INCOMPLETE|RENDER_FAILED`),
-   - `storyboard_mode` (`ai_recommend|custom`), `storyboard_input`, `qc_mode` (`full_chain|pause_after_scene_1`),
-   - `gemini_chat_url`, `flow_project_url`,
-   - `caption_tiktok`, `hashtags_tiktok`, `caption_shopee`, `hashtags_shopee`,
-   - `preview_video_path`, `thumb_path`, `reject_reason`, `review_note`, `retry_count`, `created_at`, `updated_at`.
-7. **`content_scenes`**:
-   - `id`, `content_item_id`, `scene_no`, `mode` (`generate|extend`), `beat_summary_id`, `prompt_en`,
-   - `status` (`PENDING|RENDERING|DONE|FAILED|STALE`), `clip_local_path`, `preview_path`, `error_code`, `retry_count`,
-   - `UNIQUE(content_item_id, scene_no)`.
-8. **`auto_pick_config`**:
-   - `key PRIMARY KEY`, `value_json`, `updated_at` (menyimpan ambang rating, komisi, ulasan, resolusi foto, bobot skor toko, skor kebersihan foto minimum, dan daftar kata terlarang).
-9. **`workers`**, **`worker_jobs`**, **`events_log`**:
-   - `workers`: `id`, `status`, `desired_action`, `max_jobs_per_run`, `current_job_id`, `last_error_code`, `last_error_msg`, `last_screenshot_path`, `last_seen_at`.
-   - `worker_jobs`: `id`, `content_item_id` (nullable untuk job `research`), `keyword_id` (nullable), `job_type` (`research|gemini_prompt|flow_render|upload`), `status`, `worker_id`, `payload_json`, `error_message`, `attempts`, `locked_at`, `created_at`.
-   - `events_log`: `id`, `content_item_id`, `actor`, `action`, `detail_json`, `created_at`.
+1. **`research_keywords`**: `id`, `keyword`, `niche`, `platform_target` (`tiktok|shopee|both`), `status` (`PENDING|SEARCHING|SEARCHED|FAILED`), `source` (`hermes_cron|telegram|manual`), `created_at`.
+2. **`products`**: `id`, `fingerprint UNIQUE`, `source`, `title`, `physical_notes`, `cooldown_until`, `created_at`.
+3. **`platform_listings`**: `id`, `product_id`, `platform` (`tiktok|shopee`), `is_primary`, `match_status`, `shop_name`, `product_url`, `affiliate_url`, `price_snapshot`, `commission_snapshot`, `commission_pct`, `commission_xtra`, `rating_snapshot`, `review_count_snapshot`, `shop_rating_snapshot`, `shop_badge`, `sold_total_snapshot`, `sold_30d_snapshot`, `rank_position`, `weighted_rating`, `velocity_per_day`, `velocity_source` (`delta_snapshot|sold_30d_proxy|bestseller_rank`), `selection_score`, `selection_reason`, `stock_ok`, `snapshot_at`.
+4. **`listing_snapshots`**: `id`, `platform`, `product_url`, `sold_total`, `sold_30d`, `review_count`, `rating`, `commission_pct`, `captured_at`. Index: `(platform, product_url, captured_at DESC)`.
+5. **`product_images`**: `id`, `product_id`, `listing_id`, `slide_no`, `local_path`, `width`, `height`, `quality_score`, `quality_reason`, `is_selected`.
+6. **`content_items`**: `id`, `product_id`, `primary_listing_id`, `status` (`DRAFTED|RENDERING|PENDING_QC|APPROVED|UPLOADED|REJECTED|EXPIRED|RESEARCH_INCOMPLETE|RENDER_FAILED`), `storyboard_mode`, `storyboard_input`, `qc_mode`, `gemini_chat_url`, `flow_project_url`, `caption_tiktok`, `hashtags_tiktok`, `caption_shopee`, `hashtags_shopee`, `preview_video_path`, `thumb_path`, `reject_reason`, `review_note`, `retry_count`, `created_at`, `updated_at`.
+7. **`content_scenes`**: `id`, `content_item_id`, `scene_no`, `mode` (`generate|extend`), `beat_summary_id`, `prompt_en`, `status` (`PENDING|RENDERING|DONE|FAILED|STALE`), `clip_local_path`, `preview_path`, `error_code`, `retry_count`, `UNIQUE(content_item_id, scene_no)`.
+8. **`auto_pick_config`**: `key PRIMARY KEY`, `value_json`, `updated_at` (di-seed row `'default'`).
+9. **`workers`**: `id PRIMARY KEY`, `status`, `desired_action`, `max_jobs_per_run`, `current_job_id`, `last_error_code`, `last_error_msg`, `last_screenshot_path`, `last_seen_at` (di-seed row `'default'`).
+10. **`worker_jobs`**: `id`, `content_item_id`, `keyword_id`, `job_type` (`research|gemini_prompt|flow_render|upload`), `status` (`PENDING|LOCKED|DONE|FAILED|CANCELLED`), `worker_id`, `payload_json`, `error_message`, `attempts`, `locked_at`, `created_at`.
+11. **`events_log`**: `id`, `content_item_id`, `actor`, `action`, `detail_json`, `created_at`.
 
 ## 4. Algoritma Auto-Pick Toko & Foto (`studio-api/src/scoring.rs`)
+- **Parser angka Indonesia:** `"1,2 rb"` / `"1.2K"` → `1200`, `"3,5 jt"` / `"3.5M"` → `3500000`, `"12.400"` → `12400`, `"10rb+ terjual"` → `10000`.
+- **Filter gugur (via `auto_pick_config`):** affiliate aktif, `commission_pct >= 5.0`, `rating_snapshot >= 4.6`, `shop_rating_snapshot >= 4.7` (bila ada), `review_count_snapshot >= 30`, `stock_ok == 1`, tidak dalam `cooldown_until`, bebas kata terlarang.
+- **Weighted Rating (Bayesian):** `W = (v / (v + m)) * R + (m / (v + m)) * C` (default `m = 50`, `C = 4.6`).
+- **Skor Gabungan (`0–100`):** 35% `velocity_score` (`delta_snapshot` ≥ 24 jam → `sold_30d_proxy` → `bestseller_rank`), 25% `sold_score` (`ln_1p`), 25% `trust_score` (`weighted_rating` + `shop_rating` + bonus badge), 15% `commission_score` (`+0.10` bila XTRA).
+- **Auto-Pick Foto & Fallback:** filter ukuran `> 0`, sisi terpendek `>= 600 px`, rasio `0.33..=3.0`, deduplikasi hash, `quality_score >= 6.0`; otomatis fallback kandidat `#1 → #2 → #3`. Bila URL tidak valid atau tidak ada foto lolos skor → `RESEARCH_INCOMPLETE`.
 
-### 4.1. Parser Angka Indonesia
-- Wajib mengubah teks penjualan/ulasan menjadi integer: `"1,2 rb"` / `"1.2K"` → `1200`, `"3,5 jt"` / `"3.5M"` → `3500000`, `"12.400"` → `12400`.
+## 5. Integrasi Google Flow via `gflow-cli` (`worker-windows/src/adapters/google_flow.ts`)
+Hasil verifikasi *live* pada akun `flow.google.com`:
+- **Mode worker:**
+  - `WORKER_MODE=mock` — seluruh alur tanpa browser/kredit.
+  - `WORKER_MODE=hybrid` — riset & prompt Gemini mock + **render Google Flow asli via `gflow-cli`** (aktif saat ini).
+  - `WORKER_MODE=live` — penuh (akan diaktifkan setelah Milestone 4 & 5b selesai).
+- **Env konfigurasi (`worker.env`):**
+  - `GFLOW_BIN=gflow`
+  - `GFLOW_CLI_HOME=C:\affiliate-worker\gflow_home`
+  - `GFLOW_PROFILE=<nama_folder_profile_tanpa_prefix>` *(otomatis dibuat `gflow auth login --browser chrome` dari akun Google)*
+  - `GFLOW_MODEL=veo-lite`
+  - `GFLOW_MAX_CREDITS=20` *(opsional, batas aman kredit per scene)*
+  - `GFLOW_BROWSER_VISIBILITY=auto` *(untuk `i2v`)*
+  - `GFLOW_EXTEND_VISIBILITY=headed` *(default di kode; wajib `headed` untuk `extend` di `flow.google.com`)*
+  - `GFLOW_EXTEND_WITH_REF=0` *(default `0`; jangan kirim `--ref` pada `extend`)*
+  - `GFLOW_TIMEOUT_MS=600000`
+- **Perilaku terverifikasi:**
+  - `Scene 1`: `gflow video i2v <ref_image> <prompt_en> --aspect 9:16 --model veo-lite --out-file scene_1.mp4 --json`. Menghasilkan `veo_3_1_lite` portrait 9:16.
+  - `Scene 2..N`: `gflow video extend <media_id> <prompt_en> --browser-visibility headed --yes --out-file scene_N.mp4 --json` (+ `--project`, `--max-credits`, **tanpa** `--ref` dan **tanpa** `--aspect`).
+  - Pada akun Omni (`macaron_cookie_extend_4s`, ~12 kredit/segmen), klip tumbuh ***in-place*** pada `media_id` yang sama (`grewInPlace` → `concatClips` hanya menyalin file terakhir).
+  - Parser JSON mendukung NDJSON bersarang (`error` / `problem`) dari `gflow` v0.120.0.
+  - **Retry aman:** jeda `6s` sebelum membuka editor `extend`; auto-retry maks `3×` (backoff `10s`) **khusus** bila error menyebut `"nothing was clicked or submitted"` (mis. `Zzl0ze` 30s timeout — 0 kredit).
+  - **Guard biaya:** selain kasus aman di atas, `charged === "maybe"` / `next_action === "reconcile"` berhenti dengan `[NO_RETRY]` + detail error mentah.
+  - **Auth mapping:** `exit_code === 3` atau `next_action === "reauth"` (`exit_code === 2`) → `AuthRequiredError` (`PAUSED_AUTH`).
 
-### 4.2. Filter Gugur Otomatis (Configurable via `auto_pick_config`)
-- Program affiliate aktif & `commission_pct >= min_commission_pct` (default `5.0`).
-- `rating_snapshot >= min_product_rating` (default `4.6`).
-- `shop_rating_snapshot >= min_shop_rating` (default `4.7`, bila tersedia di DOM).
-- `review_count_snapshot >= min_review_count` (default `30`).
-- `stock_ok == 1` & tidak sedang dalam `cooldown_until`.
-- Tidak mengandung kata/kategori terlarang.
+## 6. Kontrak API Utama (`studio-api`)
+- Autentikasi terpisah: Admin (`Bearer ADMIN_TOKEN`) vs Worker (`Bearer WORKER_TOKEN` + opsional `CF-Access-Client-Id` & `CF-Access-Client-Secret`).
+- `GET /api/health` — publik, cek hidup.
+- `GET /api/events` — Admin, SSE stream (`keepalive` 20 detik).
+- `GET/POST /api/keywords` — Admin, daftar/tambah kata kunci (otomatis enqueue job `research`).
+- `GET /api/items?status=...`, `GET/PATCH /api/items/{id}` — Admin.
+- `POST /api/items/{id}/action` — Admin, transisi atomik (`BEGIN IMMEDIATE`, `WHERE status = 'PENDING_QC'`, `409 Conflict` bila dobel): `approve`, `regen` (`from_scene_no`, `review_note`, tandai `STALE`), `reject` (`reason`, `cooldown_days`, hapus media).
+- `GET /api/media/{id}?kind=video|ref|thumb` — Admin, HTTP `Range` (`206`), `Cache-Control: private`, anti path traversal.
+- `GET/PUT /api/settings/auto-pick` — Admin.
+- `GET /api/worker/status` & `POST /api/worker/control` (`START_BATCH|RESUME|STOP_GRACEFUL|STOP_NOW`) — Admin.
+- `POST /api/worker/heartbeat` — Worker, lapor status & terima/hapus `desired_action` atomik.
+- `POST /api/worker/claim` — Worker, ambil 1 job `PENDING` atomik (`BEGIN IMMEDIATE`).
+- `POST /api/worker/candidates` — Worker, setor kandidat + `listing_snapshots` untuk dihitung skor oleh Rust.
+- `GET /api/worker/items/{id}/context` — Worker, ambil metadata item + daftar scene (`prompt_en`, `mode`, `flow_project_url`, `selected_image`).
+- `GET /api/worker/media/{id}?kind=ref` — Worker, unduh foto referensi asli terpilih sebelum render `gflow video i2v`.
+- `POST /api/worker/complete` — Worker (`DefaultBodyLimit` **`50 MB`**), unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.
 
-### 4.3. Weighted Rating (Bayesian)
-$$W = \frac{v}{v + m} \cdot R + \frac{m}{v + m} \cdot C$$
-Default: $m = 50$, $C = 4.6$. Memastikan produk rating `4.8` (`2000` ulasan) selalu mengalahkan rating `5.0` (`5` ulasan).
-
-### 4.4. Skor Gabungan Akhir (`0–100`, dinormalisasi antar kandidat 1 keyword)
-- **35% `velocity_score` (Paling Laju)**:
-  - Prioritas 1 (`delta_snapshot`): `(sold_now - sold_prev) / delta_hari` dari `listing_snapshots` bila ada riwayat $\ge 24$ jam.
-  - Prioritas 2 (`sold_30d_proxy`): `sold_30d / 30`.
-  - Prioritas 3 (`bestseller_rank`): invers `rank_position` dari tab/filter terlaris.
-- **25% `sold_score` (Paling Laris)**: normalisasi `log1p(sold_30d_snapshot || sold_total_snapshot)`.
-- **25% `trust_score` (Rating & Reputasi)**: gabungan `weighted_rating` + `shop_rating` + bonus kecil badge tepercaya (`mall`, `star_plus`, `official`).
-- **15% `commission_score` (Kelayakan Komisi)**: normalisasi `commission_pct` + bonus kecil bila `commission_xtra == 1`.
-
-### 4.5. Auto-Pick Foto & Fallback Peringkat Toko
-1. Worker mengunduh slide galeri asli (1–5 foto) dari kandidat terbaik lewat sesi browser login.
-2. Filter teknis lokal: tolak file rusak (`0 byte`), resolusi sisi terpendek `< 600 px`, rasio ekstrem, dan duplikat.
-3. Kirim foto tersisa ke **Gemini Web** / *vision* untuk skor kebersihan `0–10` (produk utuh, minim stiker promo/watermark, latar & cahaya jelas).
-4. Jika foto terbaik skornya `< min_photo_quality` (default `6.0`), **otomatis fallback ke kandidat toko peringkat #2, #3, dst.**
-5. **Validasi Gate**: Jika tidak ada `product_url` kanonikal valid atau tidak ada `product_images` dengan `is_selected = 1`, tandai item **`RESEARCH_INCOMPLETE`** dan **hentikan** sebelum masuk Gemini Web / Google Flow.
-
-## 5. Kontrak API Utama (`studio-api`)
-- Autentikasi terpisah: Admin (`Bearer ADMIN_TOKEN` + Cloudflare Access di edge) vs Worker (`Bearer WORKER_TOKEN` + `CF-Access-Client-Id` & `CF-Access-Client-Secret`).
-- `GET /api/health` — cek hidup.
-- `GET /api/events` — SSE stream (`keepalive` tiap 20 detik).
-- `POST /api/keywords` — terima kata kunci baru dari cronjob Hermes (`6b6fd65052fe`) atau manual.
-- `GET /api/items?status=...` — daftar item dengan filter + detail listing, foto terpilih, dan scene.
-- `PATCH /api/items/{id}` — edit caption, hashtag, atau prompt scene.
-- `POST /api/items/{id}/action` — transisi atomik (`WHERE status = 'PENDING_QC'`, `409 Conflict` bila dobel): `approve`, `regen` (`from_scene_no`, `review_note`, tandai `STALE`), `reject` (`reason`, `cooldown_days`, hapus media).
-- `GET /api/media/{id}?kind=video|ref|thumb` — dukung **HTTP `Range`** (`206 Partial Content`), `Cache-Control: private`, anti *path traversal*.
-- `GET /api/worker/status` & `POST /api/worker/control` (`START_BATCH|RESUME|STOP_GRACEFUL|STOP_NOW`).
-- `POST /api/worker/heartbeat` — lapor status & terima `desired_action` atomik.
-- `POST /api/worker/claim` — ambil 1 job `PENDING` atomik (`BEGIN IMMEDIATE`).
-- `POST /api/worker/candidates` — setor kandidat hasil riset + `listing_snapshots` untuk dihitung skornya oleh backend Rust dan menerima pemenang peringkat #1, #2, dst.
-- `POST /api/worker/complete` — unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.
-
-## 6. Target Build & Deployment
-- **STB #1**: `cargo zigbuild --release --target aarch64-unknown-linux-musl` (`rusqlite` `bundled`, TLS `rustls`). Bind `127.0.0.1:8080`.
-- **Laptop Istri (ZIP)**: compile `tsc` ke `dist/`; paket berisi `package.json`, `package-lock.json`, `dist/`, `config/`, `start-worker.bat`, `login-sekali.bat` (tanpa `node_modules/`, `chrome_profile/`, `raw_videos/`). Di laptop istri cukup `npm ci --omit=dev` dan `npx playwright install chromium`.
+## 7. Target Build & Deployment
+- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `cargo zigbuild --release --target aarch64-unknown-linux-musl` (`4.95 MB`, `v0.1.1`). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
+- **Laptop Istri (ZIP):** `powershell -ExecutionPolicy Bypass -File deploy\pack-worker-zip.ps1` → `dist-packages\affiliate-worker-windows.zip` (`24.6 KB`, berisi `package.json`, `package-lock.json`, `dist/`, `config/` tanpa `worker.env`, `start-worker.bat`, `login-gflow.bat`, `login-sekali.bat`). Di laptop istri: `npm ci --omit=dev` + `uv tool install gflow-cli` + `login-gflow.bat` sekali + `start-worker.bat` harian.
+- **GitHub:** `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, Release `v0.1.0` & `v0.1.1`).
