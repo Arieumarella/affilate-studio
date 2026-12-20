@@ -97,7 +97,9 @@ export async function concatClips(
   }
 
   const listPath = `${outputPath}.concat.txt`;
-  const lines = clipPaths.map((p) => `file '${p.replace(/'/g, "'\\''")}'`).join('\n');
+  const lines = clipPaths
+    .map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`)
+    .join('\n');
   fs.writeFileSync(listPath, lines, 'utf8');
   try {
     await execFileAsync(

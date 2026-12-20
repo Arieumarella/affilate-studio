@@ -401,12 +401,36 @@ export class GoogleFlowCliAdapter {
           projectId,
         });
         console.log(`[gflow] Scene ${sc.scene_no} (i2v) mulai...`);
-        const res = await this.runner(args, ctx.config);
-        if (res.exitCode !== 0) {
-          console.error(`[gflow] Raw stderr (i2v):`, res.stderr.slice(-1500));
-          console.error(`[gflow] Raw stdout (i2v):`, res.stdout.slice(-1500));
+        const maxAttempts = 3;
+        let res: GflowRunResult | null = null;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          if (ctx.shouldStopNow()) {
+            throw new Error('Dihentikan paksa oleh user saat render Google Flow.');
+          }
+          res = await this.runner(args, ctx.config);
+          if (res.exitCode === 0) break;
+
+          console.error(
+            `[gflow] Raw stderr (i2v attempt ${attempt}/${maxAttempts}):`,
+            res.stderr.slice(-1500),
+          );
+          console.error(
+            `[gflow] Raw stdout (i2v attempt ${attempt}/${maxAttempts}):`,
+            res.stdout.slice(-1500),
+          );
+
+          if (attempt < maxAttempts && isSafePreSubmitTimeout(res)) {
+            console.warn(
+              `[gflow] Halaman Flow lambat sebelum submit (0 kredit terpakai). Retry Scene ${sc.scene_no} (${attempt + 1}/${maxAttempts}) dalam ${Math.round(this.retryDelayMs / 1000)} detik...`,
+            );
+            if (this.retryDelayMs > 0) {
+              await sleepMs(this.retryDelayMs);
+            }
+            continue;
+          }
+          break;
         }
-        out = assertGflowSuccess(res, `Scene ${sc.scene_no} (i2v)`);
+        out = assertGflowSuccess(res!, `Scene ${sc.scene_no} (i2v)`);
       } else {
         const source = lastMediaId || lastClipPath!;
         const args = buildExtendArgs({

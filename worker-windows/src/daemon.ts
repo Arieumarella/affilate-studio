@@ -174,6 +174,26 @@ async function runDaemon(): Promise<void> {
       state.currentJobId = job.id;
       console.log(`[worker] Mengerjakan job #${job.id} (${job.job_type})`);
 
+      // Keep sending heartbeats while long-running jobs (e.g. gflow render) execute,
+      // so the dashboard stays RUNNING/Live and STOP_NOW/STOP_GRACEFUL arrive immediately.
+      let hbInFlight = false;
+      const hbTimer = setInterval(() => {
+        if (hbInFlight || state.shuttingDown) return;
+        hbInFlight = true;
+        api
+          .heartbeat({
+            status: state.status,
+            current_job_id: state.currentJobId,
+            last_error_code: state.lastErrorCode,
+            last_error_msg: state.lastErrorMsg,
+          })
+          .then((hb) => applyAction(hb.desired_action, hb.max_jobs_per_run))
+          .catch(() => undefined)
+          .finally(() => {
+            hbInFlight = false;
+          });
+      }, cfg.heartbeatIntervalMs);
+
       try {
         const ctx = {
           config: cfg,
@@ -230,6 +250,7 @@ async function runDaemon(): Promise<void> {
             .catch(() => undefined);
         }
       } finally {
+        clearInterval(hbTimer);
         state.currentJobId = null;
       }
 
