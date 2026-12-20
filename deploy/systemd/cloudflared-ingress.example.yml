@@ -1,0 +1,11 @@
+# Potongan ingress untuk ~/.cloudflared/config.yml di STB #1
+# Pastikan Cloudflare Access sudah aktif di edge (Email OTP/SSO untuk dashboard,
+# Service Token untuk /api/worker/*).
+
+ingress:
+  - hostname: studio.domain-anda.example
+    service: http://127.0.0.1:8080
+    originRequest:
+      noTLSVerify: false
+      http2Origin: false
+  - service: http_status:404

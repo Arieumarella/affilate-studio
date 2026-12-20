@@ -1,0 +1,221 @@
+import type { WorkerConfig } from './config';
+
+export type WorkerStatusState =
+  | 'OFFLINE'
+  | 'IDLE_STANDBY'
+  | 'STARTING'
+  | 'RUNNING'
+  | 'PAUSED_AUTH'
+  | 'PAUSED_ERROR'
+  | 'STOPPING';
+
+export interface HeartbeatResponse {
+  worker_id: string;
+  status: WorkerStatusState;
+  desired_action: 'START_BATCH' | 'RESUME' | 'STOP_GRACEFUL' | 'STOP_NOW' | null;
+  max_jobs_per_run: number;
+}
+
+export interface ClaimedJob {
+  id: number;
+  content_item_id: number | null;
+  keyword_id: number | null;
+  job_type: 'research' | 'gemini_prompt' | 'flow_render' | 'upload';
+  payload: Record<string, unknown>;
+  attempts: number;
+}
+
+export interface RawCandidatePayload {
+  platform: 'tiktok' | 'shopee';
+  shop_name: string;
+  title: string;
+  category?: string;
+  product_url: string;
+  affiliate_url?: string;
+  price?: number;
+  commission_snapshot?: number;
+  commission_pct: number;
+  commission_xtra?: boolean;
+  affiliate_active?: boolean;
+  rating: number;
+  review_count?: number;
+  review_count_raw?: string;
+  shop_rating?: number;
+  shop_badge?: string;
+  sold_total?: number;
+  sold_total_raw?: string;
+  sold_30d?: number;
+  sold_30d_raw?: string;
+  rank_position?: number;
+  stock_ok?: boolean;
+}
+
+export interface RankedCandidateResult {
+  rank: number;
+  product_id: number;
+  listing_id: number;
+  platform: string;
+  shop_name: string;
+  title: string;
+  product_url: string;
+  affiliate_url: string | null;
+  weighted_rating: number;
+  velocity_per_day: number;
+  velocity_source: string;
+  selection_score: number;
+  selection_reason: string;
+}
+
+export interface SubmitCandidatesResponse {
+  keyword_id: number;
+  ranked: RankedCandidateResult[];
+  disqualified: Array<{
+    input_index: number;
+    title: string;
+    product_url: string;
+    reasons: string[];
+  }>;
+}
+
+export interface ItemSceneContext {
+  id: number;
+  scene_no: number;
+  mode: 'generate' | 'extend' | string;
+  beat_summary_id: string | null;
+  prompt_en: string | null;
+  status: string;
+  clip_local_path: string | null;
+}
+
+export interface ItemContextResponse {
+  id: number;
+  product_id: number;
+  product_title: string;
+  status: string;
+  flow_project_url: string | null;
+  selected_image: {
+    id: number;
+    slide_no: number;
+    local_path: string;
+    width: number | null;
+    height: number | null;
+    quality_score: number | null;
+  } | null;
+  scenes: ItemSceneContext[];
+}
+
+export class StudioApiClient {
+  private readonly cfg: WorkerConfig;
+
+  constructor(cfg: WorkerConfig) {
+    this.cfg = cfg;
+  }
+
+  private authHeaders(): Record<string, string> {
+    const h: Record<string, string> = {
+      Authorization: `Bearer ${this.cfg.workerToken}`,
+    };
+    if (this.cfg.cfAccessClientId && this.cfg.cfAccessClientSecret) {
+      h['CF-Access-Client-Id'] = this.cfg.cfAccessClientId;
+      h['CF-Access-Client-Secret'] = this.cfg.cfAccessClientSecret;
+    }
+    return h;
+  }
+
+  private headers(): Record<string, string> {
+    return {
+      ...this.authHeaders(),
+      'Content-Type': 'application/json',
+    };
+  }
+
+  private async postJson<T>(endpoint: string, body: unknown): Promise<T> {
+    const url = `${this.cfg.studioApiUrl}${endpoint}`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      throw new Error(`POST ${endpoint} gagal (HTTP ${resp.status}): ${text}`);
+    }
+    return (await resp.json()) as T;
+  }
+
+  async getItemContext(itemId: number): Promise<ItemContextResponse> {
+    const url = `${this.cfg.studioApiUrl}/api/worker/items/${itemId}/context`;
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: this.authHeaders(),
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      throw new Error(`GET item context #${itemId} gagal (HTTP ${resp.status}): ${text}`);
+    }
+    return (await resp.json()) as ItemContextResponse;
+  }
+
+  async downloadRefImage(itemId: number, destPath: string): Promise<string> {
+    const url = `${this.cfg.studioApiUrl}/api/worker/media/${itemId}?kind=ref`;
+    const resp = await fetch(url, {
+      method: 'GET',
+      headers: this.authHeaders(),
+    });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      throw new Error(
+        `Download foto referensi #${itemId} gagal (HTTP ${resp.status}): ${text}`,
+      );
+    }
+    const ct = (resp.headers.get('content-type') || '').toLowerCase();
+    const ext = ct.includes('png') ? '.png' : ct.includes('webp') ? '.webp' : '.jpg';
+    const finalPath = destPath.endsWith(ext) ? destPath : `${destPath}${ext}`;
+    const buf = Buffer.from(await resp.arrayBuffer());
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    fs.mkdirSync(path.dirname(finalPath), { recursive: true });
+    fs.writeFileSync(finalPath, buf);
+    return finalPath;
+  }
+
+  heartbeat(params: {
+    status: WorkerStatusState;
+    current_job_id?: number | null;
+    last_error_code?: string | null;
+    last_error_msg?: string | null;
+  }): Promise<HeartbeatResponse> {
+    return this.postJson<HeartbeatResponse>('/api/worker/heartbeat', {
+      worker_id: this.cfg.workerId,
+      status: params.status,
+      current_job_id: params.current_job_id ?? null,
+      last_error_code: params.last_error_code ?? null,
+      last_error_msg: params.last_error_msg ?? null,
+    });
+  }
+
+  async claimJob(): Promise<ClaimedJob | null> {
+    const res = await this.postJson<{ job: ClaimedJob | null }>('/api/worker/claim', {
+      worker_id: this.cfg.workerId,
+    });
+    return res.job ?? null;
+  }
+
+  submitCandidates(
+    keywordId: number,
+    candidates: RawCandidatePayload[],
+  ): Promise<SubmitCandidatesResponse> {
+    return this.postJson<SubmitCandidatesResponse>('/api/worker/candidates', {
+      keyword_id: keywordId,
+      worker_id: this.cfg.workerId,
+      candidates,
+    });
+  }
+
+  completeJob(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.postJson<Record<string, unknown>>('/api/worker/complete', {
+      worker_id: this.cfg.workerId,
+      ...payload,
+    });
+  }
+}

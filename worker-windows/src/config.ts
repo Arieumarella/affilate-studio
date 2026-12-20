@@ -1,0 +1,127 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import dotenv from 'dotenv';
+
+export type WorkerMode = 'mock' | 'hybrid' | 'live';
+
+export interface WorkerConfig {
+  studioApiUrl: string;
+  workerId: string;
+  workerToken: string;
+  cfAccessClientId: string | null;
+  cfAccessClientSecret: string | null;
+  workerMode: WorkerMode;
+  heartbeatIntervalMs: number;
+  chromeProfileDir: string;
+  rawVideosDir: string;
+  debugArtifactsDir: string;
+  lockFile: string;
+  rawVideoRetentionDays: number;
+  ffmpegPath: string;
+  configDir: string;
+  // gflow-cli settings (Google Flow)
+  gflowBin: string;
+  gflowHome: string;
+  gflowProfile: string;
+  gflowModel: string;
+  gflowMaxCredits: number | null;
+  gflowBrowserVisibility: 'auto' | 'headed' | 'headless';
+  gflowTimeoutMs: number;
+}
+
+export function loadConfig(): WorkerConfig {
+  const rootDir = path.resolve(__dirname, '..');
+  const configDir = path.join(rootDir, 'config');
+  const envPath = path.join(configDir, 'worker.env');
+
+  if (fs.existsSync(envPath)) {
+    dotenv.config({ path: envPath });
+  } else {
+    dotenv.config();
+  }
+
+  const studioApiUrl = (process.env.STUDIO_API_URL || '').trim().replace(/\/+$/, '');
+  if (!studioApiUrl) {
+    throw new Error('STUDIO_API_URL wajib diisi di config/worker.env');
+  }
+
+  const workerToken = (process.env.WORKER_TOKEN || '').trim();
+  if (!workerToken) {
+    throw new Error('WORKER_TOKEN wajib diisi di config/worker.env');
+  }
+
+  const cfId = (process.env.CF_ACCESS_CLIENT_ID || '').trim() || null;
+  const cfSecret = (process.env.CF_ACCESS_CLIENT_SECRET || '').trim() || null;
+  if (Boolean(cfId) !== Boolean(cfSecret)) {
+    throw new Error('CF_ACCESS_CLIENT_ID dan CF_ACCESS_CLIENT_SECRET harus diset berpasangan');
+  }
+
+  const modeRaw = (process.env.WORKER_MODE || 'mock').trim().toLowerCase();
+  const workerMode: WorkerMode =
+    modeRaw === 'live' ? 'live' : modeRaw === 'hybrid' ? 'hybrid' : 'mock';
+
+  const heartbeatIntervalMs = Math.max(
+    1000,
+    Number.parseInt(process.env.HEARTBEAT_INTERVAL_MS || '4000', 10) || 4000,
+  );
+  const rawVideoRetentionDays = Math.max(
+    1,
+    Number.parseInt(process.env.RAW_VIDEO_RETENTION_DAYS || '10', 10) || 10,
+  );
+
+  const maxCreditsRaw = (process.env.GFLOW_MAX_CREDITS || '').trim();
+  const parsedCredits = maxCreditsRaw ? Number.parseInt(maxCreditsRaw, 10) : NaN;
+  const gflowMaxCredits =
+    Number.isFinite(parsedCredits) && parsedCredits > 0 ? parsedCredits : null;
+
+  const visRaw = (process.env.GFLOW_BROWSER_VISIBILITY || 'auto').trim().toLowerCase();
+  const gflowBrowserVisibility: 'auto' | 'headed' | 'headless' =
+    visRaw === 'headed' ? 'headed' : visRaw === 'headless' ? 'headless' : 'auto';
+
+  const gflowTimeoutMs = Math.max(
+    60_000,
+    Number.parseInt(process.env.GFLOW_TIMEOUT_MS || '600000', 10) || 600_000,
+  );
+
+  return {
+    studioApiUrl,
+    workerId: (process.env.WORKER_ID || 'default').trim(),
+    workerToken,
+    cfAccessClientId: cfId,
+    cfAccessClientSecret: cfSecret,
+    workerMode,
+    heartbeatIntervalMs,
+    chromeProfileDir:
+      (process.env.CHROME_PROFILE_DIR || '').trim() ||
+      path.join(rootDir, 'chrome_profile'),
+    rawVideosDir:
+      (process.env.RAW_VIDEOS_DIR || '').trim() || path.join(rootDir, 'raw_videos'),
+    debugArtifactsDir:
+      (process.env.DEBUG_ARTIFACTS_DIR || '').trim() ||
+      path.join(rootDir, 'debug_artifacts'),
+    lockFile:
+      (process.env.LOCK_FILE || '').trim() || path.join(rootDir, 'worker.lock'),
+    rawVideoRetentionDays,
+    ffmpegPath: (process.env.FFMPEG_PATH || 'ffmpeg').trim(),
+    configDir,
+    gflowBin: (process.env.GFLOW_BIN || 'gflow').trim(),
+    gflowHome:
+      (process.env.GFLOW_CLI_HOME || '').trim() || path.join(rootDir, 'gflow_home'),
+    gflowProfile: (process.env.GFLOW_PROFILE || 'default').trim(),
+    gflowModel: (process.env.GFLOW_MODEL || 'veo-lite').trim(),
+    gflowMaxCredits,
+    gflowBrowserVisibility,
+    gflowTimeoutMs,
+  };
+}
+
+export function loadJsonConfig<T>(configDir: string, filename: string): T {
+  const fullPath = path.join(configDir, filename);
+  const raw = fs.readFileSync(fullPath, 'utf8');
+  return JSON.parse(raw) as T;
+}
+
+export function loadPromptTemplate(configDir: string): string {
+  const fullPath = path.join(configDir, 'gemini_prompt_template.txt');
+  return fs.readFileSync(fullPath, 'utf8');
+}

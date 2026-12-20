@@ -1,0 +1,20 @@
+{
+  "name": "affiliate-worker-windows",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser worker daemon for Affiliate Studio (Windows)",
+  "main": "dist/daemon.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/daemon.js",
+    "login": "node dist/login_helper.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "playwright": "^1.49.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
+  }
+}

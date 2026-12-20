@@ -1,0 +1,18 @@
+{
+  "_comment": "Diisi pada Milestone 5 setelah user mengirim selector F12 dari Gemini Web biasa (gemini.google.com/app).",
+  "entry_url": "https://gemini.google.com/app",
+  "auth_indicators": {
+    "url_contains": ["accounts.google.com", "signin"],
+    "selectors": []
+  },
+  "composer": {
+    "upload_button": "",
+    "file_input": "",
+    "prompt_input": "",
+    "send_button": ""
+  },
+  "response": {
+    "generating_indicator": "",
+    "latest_message_container": ""
+  }
+}

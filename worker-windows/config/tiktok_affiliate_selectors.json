@@ -1,0 +1,32 @@
+{
+  "_comment": "Diisi pada Milestone 4 setelah user mengirim selector F12 dari TikTok Shop Affiliate Center.",
+  "entry_url": "https://affiliate.tiktok.com/",
+  "auth_indicators": {
+    "url_contains": ["login", "passport", "verify"],
+    "selectors": []
+  },
+  "search": {
+    "input": "",
+    "submit_button": "",
+    "sort_bestseller": ""
+  },
+  "product_card": {
+    "container": "",
+    "title": "",
+    "shop_name": "",
+    "price": "",
+    "commission_pct": "",
+    "commission_xtra_badge": "",
+    "rating": "",
+    "review_count": "",
+    "sold_text": "",
+    "shop_rating": "",
+    "shop_badge": "",
+    "product_link": "",
+    "affiliate_link_button": "",
+    "affiliate_link_value": ""
+  },
+  "gallery": {
+    "image_items": ""
+  }
+}

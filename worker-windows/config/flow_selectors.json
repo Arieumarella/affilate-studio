@@ -1,0 +1,20 @@
+{
+  "_comment": "Diisi pada Milestone 5 setelah user mengirim selector F12 dari Google Flow (labs.google/fx/tools/flow).",
+  "entry_url": "https://labs.google/fx/tools/flow",
+  "auth_indicators": {
+    "url_contains": ["accounts.google.com", "signin"],
+    "selectors": []
+  },
+  "project": {
+    "new_project_button": "",
+    "aspect_ratio_9_16": ""
+  },
+  "scene": {
+    "upload_reference_input": "",
+    "prompt_input": "",
+    "generate_button": "",
+    "extend_button": "",
+    "rendering_indicator": "",
+    "download_button": ""
+  }
+}

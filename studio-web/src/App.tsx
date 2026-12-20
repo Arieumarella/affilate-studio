@@ -1,0 +1,463 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  Clapperboard,
+  LayoutDashboard,
+  ListChecks,
+  LogOut,
+  Search,
+  Settings,
+} from 'lucide-react';
+import {
+  ApiError,
+  controlWorker,
+  createKeyword,
+  getAutoPickSettings,
+  getStoredToken,
+  getWorkerStatus,
+  itemAction,
+  listItems,
+  listKeywords,
+  patchItem,
+  setStoredToken,
+  updateAutoPickSettings,
+} from './api';
+import type {
+  AutoPickConfig,
+  ContentItem,
+  KeywordRow,
+  WorkerAction,
+  WorkerStatus,
+} from './types';
+import { useStudioEvents } from './hooks/useStudioEvents';
+import { AuthGate } from './components/AuthGate';
+import { Card, StatusBadge, formatShortTime } from './components/Badge';
+import { OverviewBar } from './components/OverviewBar';
+import { QcDeskView } from './components/QcDeskView';
+import { KeywordsView } from './components/KeywordsView';
+import { QueueView } from './components/QueueView';
+import { SettingsView } from './components/SettingsView';
+
+type TabKey = 'overview' | 'qc' | 'keywords' | 'queue' | 'settings';
+
+export default function App() {
+  const [token, setToken] = useState<string>(() => getStoredToken());
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabKey>('overview');
+  const [queueFilter, setQueueFilter] = useState('APPROVED');
+
+  const [worker, setWorker] = useState<WorkerStatus | null>(null);
+  const [keywords, setKeywords] = useState<KeywordRow[]>([]);
+  const [items, setItems] = useState<ContentItem[]>([]);
+  const [autoPick, setAutoPick] = useState<AutoPickConfig | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const notify = useCallback((text: string, kind: 'ok' | 'err' = 'ok') => {
+    setToast({ kind, text });
+    window.setTimeout(() => {
+      setToast((prev) => (prev?.text === text ? null : prev));
+    }, 3500);
+  }, []);
+
+  const handleUnauthorized = useCallback(() => {
+    setStoredToken('');
+    setToken('');
+    setAuthError('Sesi token berakhir atau tidak valid.');
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    if (!token) return;
+    try {
+      const [w, kws, allItems, cfg] = await Promise.all([
+        getWorkerStatus(token),
+        listKeywords(token),
+        listItems(token),
+        getAutoPickSettings(token),
+      ]);
+      setWorker(w);
+      setKeywords(kws);
+      setItems(allItems);
+      setAutoPick(cfg);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        handleUnauthorized();
+      } else {
+        notify(err instanceof Error ? err.message : 'Gagal memuat data', 'err');
+      }
+    }
+  }, [token, handleUnauthorized, notify]);
+
+  useEffect(() => {
+    if (!token) return;
+    refreshAll();
+    const timer = window.setInterval(refreshAll, 15000);
+    return () => window.clearInterval(timer);
+  }, [token, refreshAll]);
+
+  const { connected: sseConnected } = useStudioEvents(
+    token,
+    () => {
+      refreshAll();
+    },
+    handleUnauthorized,
+  );
+
+  if (!token) {
+    return (
+      <AuthGate
+        initialError={authError}
+        onAuthenticated={(newToken) => {
+          setStoredToken(newToken);
+          setAuthError(null);
+          setToken(newToken);
+        }}
+      />
+    );
+  }
+
+  const pendingQcItems = items.filter((i) => i.status.toUpperCase() === 'PENDING_QC');
+
+  const handleControl = async (action: WorkerAction, maxJobs: number) => {
+    setBusyAction(action);
+    try {
+      await controlWorker(token, action, maxJobs);
+      notify(`Perintah ${action} dikirim ke worker.`);
+      await refreshAll();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal mengirim perintah', 'err');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleAddKeyword = async (payload: {
+    keyword: string;
+    niche?: string;
+    platform_target: 'tiktok' | 'shopee' | 'both';
+  }) => {
+    try {
+      await createKeyword(token, payload);
+      notify(`Kata kunci "${payload.keyword}" ditambahkan.`);
+      await refreshAll();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal menambah kata kunci', 'err');
+      throw err;
+    }
+  };
+
+  const handleSaveSettings = async (cfg: AutoPickConfig) => {
+    try {
+      const updated = await updateAutoPickSettings(token, cfg);
+      setAutoPick(updated);
+      notify('Konfigurasi Auto-Pick tersimpan.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan', 'err');
+      throw err;
+    }
+  };
+
+  const handleSaveItemEdits = async (
+    itemId: number,
+    payload: {
+      caption_tiktok: string;
+      hashtags_tiktok: string;
+      caption_shopee: string;
+      hashtags_shopee: string;
+      review_note: string;
+      scenes: Array<{ scene_no: number; beat_summary_id: string; prompt_en: string }>;
+    },
+  ) => {
+    try {
+      await patchItem(token, itemId, payload);
+      notify(`Perubahan item #${itemId} tersimpan.`);
+      await refreshAll();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Gagal menyimpan perubahan', 'err');
+    }
+  };
+
+  const handleItemAction = async (
+    itemId: number,
+    payload:
+      | { action: 'approve' }
+      | { action: 'regen'; from_scene_no: number; review_note: string }
+      | { action: 'reject'; reason: string; cooldown_days: number },
+  ) => {
+    try {
+      await itemAction(token, itemId, payload);
+      notify(`Aksi ${payload.action.toUpperCase()} untuk item #${itemId} berhasil.`);
+      await refreshAll();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        notify('Konflik: item ini sudah diproses sebelumnya. Memuat ulang...', 'err');
+        await refreshAll();
+      } else {
+        notify(err instanceof Error ? err.message : 'Gagal memproses aksi QC', 'err');
+      }
+    }
+  };
+
+  const navItems: Array<{
+    key: TabKey;
+    label: string;
+    icon: typeof LayoutDashboard;
+    badge?: number;
+  }> = [
+    { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+    {
+      key: 'qc',
+      label: 'Meja QC',
+      icon: Clapperboard,
+      badge: pendingQcItems.length || undefined,
+    },
+    { key: 'keywords', label: 'Riset', icon: Search },
+    { key: 'queue', label: 'Distribusi', icon: ListChecks },
+    { key: 'settings', label: 'Pengaturan', icon: Settings },
+  ];
+
+  const handleJump = (target: TabKey, filter?: string) => {
+    setTab(target);
+    if (filter) setQueueFilter(filter);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 pb-20 md:pb-8">
+      {/* Top Header */}
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-xs font-bold text-white">
+              AS
+            </div>
+            <div>
+              <h1 className="text-sm font-bold leading-tight text-slate-900">
+                Affiliate Studio
+              </h1>
+              <p className="text-[11px] text-slate-500">
+                TikTok Shop &amp; Shopee Video Pipeline
+              </p>
+            </div>
+          </div>
+
+          <nav className="hidden items-center gap-1 md:flex">
+            {navItems.map((n) => {
+              const Icon = n.icon;
+              const active = tab === n.key;
+              return (
+                <button
+                  key={n.key}
+                  type="button"
+                  onClick={() => setTab(n.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium ${
+                    active
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  {n.label}
+                  {n.badge != null && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                        active
+                          ? 'bg-amber-400 text-slate-900'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {n.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          <button
+            type="button"
+            title="Keluar & hapus token dari sesi"
+            onClick={() => {
+              setStoredToken('');
+              setToken('');
+              setAuthError(null);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Keluar</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-7xl space-y-5 px-4 py-5">
+        {(tab === 'overview' || tab === 'qc') && (
+          <OverviewBar
+            worker={worker}
+            sseConnected={sseConnected}
+            busyAction={busyAction}
+            onControl={handleControl}
+            onJumpToTab={handleJump}
+          />
+        )}
+
+        {tab === 'overview' && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Siap Review di Meja QC ({pendingQcItems.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setTab('qc')}
+                  className="text-xs font-medium text-slate-700 hover:text-slate-900"
+                >
+                  Buka Meja QC →
+                </button>
+              </div>
+              {pendingQcItems.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-500">
+                  Belum ada item menunggu QC.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {pendingQcItems.slice(0, 5).map((it) => (
+                    <button
+                      key={it.id}
+                      type="button"
+                      onClick={() => setTab('qc')}
+                      className="flex w-full items-center justify-between gap-2 py-2.5 text-left hover:bg-slate-50"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-900">
+                          {it.product_title}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {it.primary_listing?.shop_name ?? 'Toko —'} •{' '}
+                          <span className="uppercase">
+                            {it.primary_listing?.platform ?? '—'}
+                          </span>
+                        </div>
+                      </div>
+                      <StatusBadge status={it.status} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Card>
+
+            <Card className="p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Kata Kunci Riset Terbaru ({keywords.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setTab('keywords')}
+                  className="text-xs font-medium text-slate-700 hover:text-slate-900"
+                >
+                  Lihat Semua →
+                </button>
+              </div>
+              {keywords.length === 0 ? (
+                <p className="py-6 text-center text-xs text-slate-500">
+                  Belum ada kata kunci riset.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {keywords.slice(0, 5).map((kw) => (
+                    <div
+                      key={kw.id}
+                      className="flex items-center justify-between gap-2 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-900">
+                          {kw.keyword}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {kw.source} • {formatShortTime(kw.created_at)}
+                        </div>
+                      </div>
+                      <StatusBadge status={kw.status} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+        )}
+
+        {tab === 'qc' && (
+          <QcDeskView
+            token={token}
+            items={pendingQcItems}
+            onSaveEdits={handleSaveItemEdits}
+            onAction={handleItemAction}
+          />
+        )}
+
+        {tab === 'keywords' && (
+          <KeywordsView
+            keywords={keywords}
+            autoPick={autoPick}
+            onAddKeyword={handleAddKeyword}
+            onOpenSettings={() => setTab('settings')}
+          />
+        )}
+
+        {tab === 'queue' && (
+          <QueueView
+            token={token}
+            items={items}
+            activeStatus={queueFilter}
+            onChangeStatus={setQueueFilter}
+            onNotify={(m) => notify(m)}
+          />
+        )}
+
+        {tab === 'settings' && (
+          <SettingsView config={autoPick} onSave={handleSaveSettings} />
+        )}
+      </main>
+
+      {/* Mobile Bottom Navigation */}
+      <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-slate-200 bg-white md:hidden">
+        {navItems.map((n) => {
+          const Icon = n.icon;
+          const active = tab === n.key;
+          return (
+            <button
+              key={n.key}
+              type="button"
+              onClick={() => setTab(n.key)}
+              className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] font-medium ${
+                active ? 'text-slate-900' : 'text-slate-500'
+              }`}
+            >
+              <Icon className="h-4 w-4" />
+              {n.label}
+              {n.badge != null && (
+                <span className="absolute top-1 right-1/4 rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white">
+                  {n.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          className={`fixed right-4 bottom-20 z-30 max-w-xs rounded-xl border px-3.5 py-2.5 text-xs font-medium shadow-lg md:bottom-5 ${
+            toast.kind === 'ok'
+              ? 'border-emerald-200 bg-emerald-900 text-white'
+              : 'border-rose-300 bg-rose-700 text-white'
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
+    </div>
+  );
+}

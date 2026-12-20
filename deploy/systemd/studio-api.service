@@ -1,0 +1,28 @@
+[Unit]
+Description=Affiliate Studio API (Rust + SQLite WAL + Embedded UI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/affiliate-studio
+EnvironmentFile=/etc/affiliate-studio/studio-api.env
+ExecStart=/opt/affiliate-studio/studio-api
+Restart=on-failure
+RestartSec=5
+
+# Security hardening (bind tetap wajib 127.0.0.1:8080 di aplikasi)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/affiliate-studio/data
+ReadOnlyPaths=/etc/affiliate-studio
+
+# Batasi log agar eMMC STB awet
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=studio-api
+
+[Install]
+WantedBy=multi-user.target

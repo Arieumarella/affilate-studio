@@ -1,0 +1,28 @@
+# Environment & Secrets
+.env
+worker.env
+
+# SQLite Databases
+*.db
+*.db-wal
+*.db-shm
+
+# Build Outputs & Dependencies
+target/
+node_modules/
+dist/
+dist-packages/
+*.tsbuildinfo
+
+# Worker Runtime & Artifacts
+chrome_profile/
+raw_videos/
+debug_artifacts/
+worker.lock
+
+# Nested third-party repo (install via `uv tool install gflow-cli` on worker)
+gflow-cli/
+
+# OS & Editor noise
+.DS_Store
+Thumbs.db
