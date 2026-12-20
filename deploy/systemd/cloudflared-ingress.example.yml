@@ -4,7 +4,8 @@
 
 ingress:
   - hostname: studio.domain-anda.example
-    service: http://127.0.0.1:8080
+    # Samakan port dengan PORT di /etc/affiliate-studio/studio-api.env (default: 8787)
+    service: http://127.0.0.1:8787
     originRequest:
       noTLSVerify: false
       http2Origin: false

@@ -37,8 +37,9 @@ Output: `dist-packages\studio-api-aarch64-linux-musl`.
    sudo systemctl daemon-reload
    sudo systemctl enable --now studio-api
    sudo systemctl status studio-api
-   curl http://127.0.0.1:8080/api/health
+   curl http://127.0.0.1:8787/api/health
    ```
+   *(Cek port kosong dulu di STB dengan `ss -tlnp`. Jika `8787` sudah terpakai, ubah `PORT` di `/etc/affiliate-studio/studio-api.env` dan samakan di ingress `cloudflared`.)*
 4. Tambahkan ingress pada `~/.cloudflared/config.yml` mengacu pada `deploy/systemd/cloudflared-ingress.example.yml`, lalu aktifkan **Cloudflare Access**:
    - Dashboard web (`/` & `/api/*` admin): **Email OTP / SSO**.
    - Endpoint worker (`/api/worker/*`): **Service Token** (`CF-Access-Client-Id` & `CF-Access-Client-Secret`).
