@@ -23,6 +23,9 @@ echo.
 echo [2/3] Cek status login dan saldo kredit Flow...
 gflow auth status
 gflow credits user
+echo.
+echo Nama folder profil di %GFLOW_CLI_HOME% (sesuaikan GFLOW_PROFILE di config\worker.env):
+dir /b /ad "%GFLOW_CLI_HOME%\profile_*" 2>nul
 
 echo.
 echo [3/3] Selesai! Anda bisa menjalankan start-worker.bat sekarang.

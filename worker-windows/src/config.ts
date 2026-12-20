@@ -25,6 +25,7 @@ export interface WorkerConfig {
   gflowProfile: string;
   gflowModel: string;
   gflowMaxCredits: number | null;
+  gflowExtendWithRef: boolean;
   gflowBrowserVisibility: 'auto' | 'headed' | 'headless';
   gflowTimeoutMs: number;
 }
@@ -110,6 +111,9 @@ export function loadConfig(): WorkerConfig {
     gflowProfile: (process.env.GFLOW_PROFILE || 'default').trim(),
     gflowModel: (process.env.GFLOW_MODEL || 'veo-lite').trim(),
     gflowMaxCredits,
+    gflowExtendWithRef:
+      (process.env.GFLOW_EXTEND_WITH_REF || '').trim() === '1' ||
+      (process.env.GFLOW_EXTEND_WITH_REF || '').trim().toLowerCase() === 'true',
     gflowBrowserVisibility,
     gflowTimeoutMs,
   };

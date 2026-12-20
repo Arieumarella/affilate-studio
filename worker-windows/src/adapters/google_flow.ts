@@ -23,6 +23,21 @@ export interface GflowCommandOutput {
   next_action?: string | null;
   operation_id?: string | null;
   route?: string | null;
+  error?: {
+    title?: string;
+    detail?: string;
+    charged?: string;
+    next_action?: string;
+    class?: string;
+    exit_code?: number;
+  };
+  problem?: {
+    title?: string;
+    detail?: string;
+    charged?: string;
+    next_action?: string;
+    remediation_hint?: string;
+  };
 }
 
 export interface GflowRunResult {
@@ -38,23 +53,62 @@ export type GflowRunner = (
 ) => Promise<GflowRunResult>;
 
 /**
- * Extracts the last valid JSON object from gflow stdout (tolerating any
- * warning lines printed before the JSON envelope).
+ * Extracts the last valid JSON object from gflow stdout/stderr (tolerating
+ * warning lines and structured JSON log lines with nested objects).
  */
-export function parseGflowJson(stdout: string): GflowCommandOutput | null {
-  const trimmed = stdout.trim();
+export function parseGflowJson(text: string): GflowCommandOutput | null {
+  const trimmed = text.trim();
   if (!trimmed) return null;
   try {
     return JSON.parse(trimmed) as GflowCommandOutput;
   } catch {
-    const start = trimmed.lastIndexOf('{');
-    const end = trimmed.lastIndexOf('}');
-    if (start >= 0 && end > start) {
+    // Parse line-by-line from bottom (handles NDJSON structured logs with nested objects).
+    const lines = trimmed.split(/\r?\n/);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i].trim();
+      if (!line.startsWith('{')) continue;
       try {
-        return JSON.parse(trimmed.slice(start, end + 1)) as GflowCommandOutput;
+        return JSON.parse(line) as GflowCommandOutput;
       } catch {
-        return null;
+        // continue scanning
       }
+    }
+    // Fallback: balanced-brace scan from the end of text.
+    let end = trimmed.lastIndexOf('}');
+    while (end >= 0) {
+      let depth = 0;
+      let inStr = false;
+      let escape = false;
+      for (let i = end; i >= 0; i--) {
+        const ch = trimmed[i];
+        if (escape) {
+          escape = false;
+          continue;
+        }
+        if (inStr) {
+          if (ch === '"') {
+            let bs = 0;
+            for (let j = i - 1; j >= 0 && trimmed[j] === '\\'; j--) bs++;
+            if (bs % 2 === 0) inStr = false;
+          }
+          continue;
+        }
+        if (ch === '"') {
+          inStr = true;
+        } else if (ch === '}') {
+          depth++;
+        } else if (ch === '{') {
+          depth--;
+          if (depth === 0) {
+            try {
+              return JSON.parse(trimmed.slice(i, end + 1)) as GflowCommandOutput;
+            } catch {
+              break;
+            }
+          }
+        }
+      }
+      end = trimmed.lastIndexOf('}', end - 1);
     }
     return null;
   }
@@ -100,22 +154,31 @@ export async function defaultGflowRunner(
       exitCode,
       stdout,
       stderr,
-      parsed: parseGflowJson(stdout),
+      parsed: parseGflowJson(stdout) || parseGflowJson(stderr),
     };
   }
 }
 
 function assertGflowSuccess(res: GflowRunResult, label: string): GflowCommandOutput {
-  // With GFLOW_CLI_EXIT_CODES=2, exit code 3 = AuthMissing / AuthExpired.
-  if (res.exitCode === 3) {
+  const parsed = res.parsed;
+  const nestedError = parsed?.error;
+  const nestedProblem = parsed?.problem;
+  const nextAction =
+    parsed?.next_action || nestedError?.next_action || nestedProblem?.next_action;
+  const charged =
+    parsed?.charged || nestedError?.charged || nestedProblem?.charged;
+
+  // With GFLOW_CLI_EXIT_CODES=2, exit code 3 or next_action=reauth -> PAUSED_AUTH.
+  if (res.exitCode === 3 || nextAction === 'reauth') {
+    const detail =
+      nestedError?.detail || nestedProblem?.detail || parsed?.error_message || '';
     throw new AuthRequiredError(
-      `Sesi Google Flow belum login atau kedaluwarsa saat ${label}. Jalankan login-gflow.bat lalu klik "Sudah Beres, Lanjutkan".`,
+      `Sesi Google Flow belum login atau kedaluwarsa saat ${label}${detail ? `: ${detail}` : ''}. Jalankan login-gflow.bat atau cek GFLOW_PROFILE lalu klik "Sudah Beres, Lanjutkan".`,
     );
   }
 
-  const parsed = res.parsed;
-  if (parsed?.charged === 'maybe' || parsed?.next_action === 'reconcile') {
-    const op = parsed.operation_id || parsed.media_id || 'unknown';
+  if (charged === 'maybe' || nextAction === 'reconcile') {
+    const op = parsed?.operation_id || parsed?.media_id || 'unknown';
     throw new Error(
       `[NO_RETRY] ${label} timeout/ambigu di Google Flow (charged=maybe, operation_id=${op}). Cek riwayat Flow dulu agar kredit tidak terpotong dua kali.`,
     );
@@ -124,6 +187,8 @@ function assertGflowSuccess(res: GflowRunResult, label: string): GflowCommandOut
   if (res.exitCode !== 0 || parsed?.succeeded === false || parsed?.status === 'fail') {
     const reasons = parsed?.failure_reasons?.join(', ') || '';
     const detail =
+      nestedProblem?.detail ||
+      nestedError?.detail ||
       parsed?.error_message ||
       reasons ||
       res.stderr.trim() ||
@@ -171,7 +236,8 @@ export function buildExtendArgs(params: {
   source: string;
   prompt: string;
   outFile: string;
-  refImagePath: string;
+  refImagePath?: string;
+  includeRef?: boolean;
   cfg: WorkerConfig;
   projectId?: string | null;
 }): string[] {
@@ -182,13 +248,17 @@ export function buildExtendArgs(params: {
     params.prompt,
     '--aspect',
     '9:16',
-    '--ref',
-    params.refImagePath,
     '--yes',
     '--out-file',
     params.outFile,
     '--json',
   ];
+  // Do NOT attach --ref by default on migrated flow.google.com host:
+  // gflow extends server-side from the source clip (which already carries the product),
+  // whereas re-attaching --ref triggers ReferenceNotFoundError in Flow's media picker.
+  if (params.includeRef && params.refImagePath) {
+    args.push('--ref', params.refImagePath);
+  }
   if (params.cfg.gflowProfile) {
     args.push('--profile', params.cfg.gflowProfile);
   }
@@ -297,6 +367,7 @@ export class GoogleFlowCliAdapter {
           prompt,
           outFile: clipPath,
           refImagePath,
+          includeRef: ctx.config.gflowExtendWithRef,
           cfg: ctx.config,
           projectId,
         });
