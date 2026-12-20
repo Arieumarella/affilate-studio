@@ -927,3 +927,55 @@ async fn test_worker_item_context_and_ref_media() {
 
     let _ = std::fs::remove_dir_all(&media_dir);
 }
+
+#[tokio::test]
+async fn test_worker_complete_accepts_large_video_over_2mb() {
+    let media_dir = temp_media_dir("large_vid");
+    let state = test_state(media_dir.clone());
+    let app = build_router(state.clone());
+
+    let job_id: i64 = state
+        .db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO products (fingerprint, source, title) VALUES ('fp-big', 'tiktok', 'Video Besar')",
+                [],
+            )?;
+            let pid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status) VALUES (?1, 'RENDERING')",
+                [pid],
+            )?;
+            let iid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO worker_jobs (content_item_id, job_type, status) VALUES (?1, 'flow_render', 'LOCKED')",
+                [iid],
+            )?;
+            Ok(conn.last_insert_rowid())
+        })
+        .await
+        .unwrap();
+
+    // 2.4 MB raw -> ~3.2 MB base64 (exceeds Axum's default 2 MB Json limit!)
+    let big_bytes = vec![0x42u8; 2_400_000];
+    let big_b64 = base64::engine::general_purpose::STANDARD.encode(&big_bytes);
+    let (st, res) = send_json(
+        &app,
+        Method::POST,
+        "/api/worker/complete",
+        Some(WORKER_TOKEN),
+        Some(json!({
+            "job_id": job_id,
+            "success": true,
+            "preview_video": {
+                "filename": "big_preview.mp4",
+                "content_base64": big_b64
+            }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "expected 200 OK instead of 413 Payload Too Large");
+    assert_eq!(res["item_status"], "PENDING_QC");
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}

@@ -27,6 +27,7 @@ export interface WorkerConfig {
   gflowMaxCredits: number | null;
   gflowExtendWithRef: boolean;
   gflowBrowserVisibility: 'auto' | 'headed' | 'headless';
+  gflowExtendVisibility: 'auto' | 'headed' | 'headless';
   gflowTimeoutMs: number;
 }
 
@@ -79,6 +80,12 @@ export function loadConfig(): WorkerConfig {
   const gflowBrowserVisibility: 'auto' | 'headed' | 'headless' =
     visRaw === 'headed' ? 'headed' : visRaw === 'headless' ? 'headless' : 'auto';
 
+  // Verified live on flow.google.com: video extend requires headed mode to avoid
+  // headless UI ambiguity (charged=maybe). Allow override via GFLOW_EXTEND_VISIBILITY.
+  const extVisRaw = (process.env.GFLOW_EXTEND_VISIBILITY || 'headed').trim().toLowerCase();
+  const gflowExtendVisibility: 'auto' | 'headed' | 'headless' =
+    extVisRaw === 'headless' ? 'headless' : extVisRaw === 'auto' ? 'auto' : 'headed';
+
   const gflowTimeoutMs = Math.max(
     60_000,
     Number.parseInt(process.env.GFLOW_TIMEOUT_MS || '600000', 10) || 600_000,
@@ -115,6 +122,7 @@ export function loadConfig(): WorkerConfig {
       (process.env.GFLOW_EXTEND_WITH_REF || '').trim() === '1' ||
       (process.env.GFLOW_EXTEND_WITH_REF || '').trim().toLowerCase() === 'true',
     gflowBrowserVisibility,
+    gflowExtendVisibility,
     gflowTimeoutMs,
   };
 }

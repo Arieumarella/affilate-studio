@@ -255,6 +255,8 @@ export function buildExtendArgs(params: {
     'extend',
     params.source,
     params.prompt,
+    '--browser-visibility',
+    params.cfg.gflowExtendVisibility,
     '--yes',
     '--out-file',
     params.outFile,
@@ -353,6 +355,15 @@ export class GoogleFlowCliAdapter {
       const prompt = (sc.prompt_en || '').trim();
       if (!prompt) {
         throw new Error(`Scene ${sc.scene_no} item #${itemId} tidak punya prompt_en.`);
+      }
+
+      // Remove stale output from prior attempts so existsSync always verifies fresh output.
+      if (fs.existsSync(clipPath)) {
+        try {
+          fs.unlinkSync(clipPath);
+        } catch {
+          // ignore cleanup failure
+        }
       }
 
       let out: GflowCommandOutput;

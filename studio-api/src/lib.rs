@@ -7,6 +7,7 @@ pub mod routes;
 pub mod scoring;
 pub mod state;
 
+use axum::extract::DefaultBodyLimit;
 use axum::routing::{get, post};
 use axum::Router;
 
@@ -54,7 +55,10 @@ pub fn build_router(state: AppState) -> Router {
             "/api/worker/media/{id}",
             get(routes::media::serve_worker_media),
         )
-        .route("/api/worker/complete", post(routes::worker::worker_complete))
+        .route(
+            "/api/worker/complete",
+            post(routes::worker::worker_complete).layer(DefaultBodyLimit::max(50 * 1024 * 1024)),
+        )
         .fallback(routes::static_ui::serve_embedded_ui)
         .with_state(state)
 }
