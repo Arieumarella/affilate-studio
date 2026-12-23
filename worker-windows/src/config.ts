@@ -110,7 +110,7 @@ export function loadConfig(): WorkerConfig {
 
   const geminiTimeoutMs = Math.max(
     30_000,
-    Number.parseInt(process.env.GEMINI_TIMEOUT_MS || '180000', 10) || 180_000,
+    Number.parseInt(process.env.GEMINI_TIMEOUT_MS || '360000', 10) || 360_000,
   );
 
   return {

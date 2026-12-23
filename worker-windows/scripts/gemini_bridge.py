@@ -142,9 +142,16 @@ async def init_authenticated_client(
         client = GeminiClient(psid, psidts)
         apply_cookies(client, extra_cookies, psid, psidts)
         try:
+            # Keep wait_for at 45s to guard against 401 self-lock, while giving generate_content
+            # a full 180s socket timeout + 120s watchdog so thinking/vision models finish in 1 shot.
             await asyncio.wait_for(
-                client.init(timeout=30, auto_close=False, auto_refresh=False),
-                timeout=35,
+                client.init(
+                    timeout=180,
+                    watchdog_timeout=120,
+                    auto_close=False,
+                    auto_refresh=False,
+                ),
+                timeout=45,
             )
         except asyncio.TimeoutError:
             await safe_close(client)
