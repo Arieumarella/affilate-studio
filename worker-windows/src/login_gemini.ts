@@ -32,6 +32,7 @@ async function main(): Promise<void> {
     });
     rl.close();
 
+    await page.waitForTimeout(1500).catch(() => undefined);
     const rawCookies = await ctx.cookies(['https://gemini.google.com', 'https://google.com']);
     // Deduplicate cookies, preferring .google.com domain when duplicates exist.
     const cookieMap: Record<string, string> = {};
@@ -57,6 +58,9 @@ async function main(): Promise<void> {
     }
 
     fs.mkdirSync(path.dirname(cfg.geminiCookiesFile), { recursive: true });
+    // Clear isolated gemini_webapi cache so the freshly saved cookies are never shadowed by old cache files.
+    const cacheDir = path.join(path.dirname(cfg.geminiCookiesFile), '.gwa_cache');
+    fs.rmSync(cacheDir, { recursive: true, force: true });
     fs.writeFileSync(
       cfg.geminiCookiesFile,
       JSON.stringify(

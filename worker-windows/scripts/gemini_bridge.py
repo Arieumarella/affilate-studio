@@ -1,4 +1,4 @@
-"""Minimal headless bridge for HanaokaYuzu/Gemini-API (gemini_webapi).
+"""Minimal headless bridge for HanaokaYuzu/Gemini-API (gemini_webapi 2.1.x).
 
 Run via `uv run --no-project --python 3.12 --with gemini-webapi python scripts/gemini_bridge.py ...`.
 Outputs a single JSON line to stdout and never prints cookie secrets.
@@ -9,11 +9,12 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import sys
+import os
 from pathlib import Path
+from typing import Any
 
 
-def emit(payload: dict, exit_code: int = 0) -> None:
+def emit(payload: dict[str, Any], exit_code: int = 0) -> None:
     print(json.dumps(payload, ensure_ascii=False), flush=True)
     raise SystemExit(exit_code)
 
@@ -25,6 +26,8 @@ def is_auth_error(exc: Exception) -> bool:
         "auth" in name
         or "cookie" in name
         or "unauthorized" in msg
+        or "permission denied" in msg
+        or "unauthenticated" in msg
         or "401" in msg
         or "403" in msg
         or "1psid" in msg
@@ -33,8 +36,170 @@ def is_auth_error(exc: Exception) -> bool:
     )
 
 
+def apply_cookies(client: Any, extra_cookies: dict[str, str], psid: str, psidts: str | None) -> None:
+    """Load cookies onto curl_cffi Cookies jar with domain='.google.com', path='/', secure=True."""
+    target = getattr(client, "cookies", None)
+    if target is None:
+        return
+    merged = dict(extra_cookies)
+    merged["__Secure-1PSID"] = psid
+    if psidts:
+        merged["__Secure-1PSIDTS"] = psidts
+    for k, v in merged.items():
+        if not isinstance(k, str) or not isinstance(v, str) or not v:
+            continue
+        if hasattr(target, "set"):
+            try:
+                target.set(k, v, domain=".google.com", path="/", secure=True)
+            except TypeError:
+                target.set(k, v)
+            except Exception:  # noqa: BLE001
+                pass
+        elif isinstance(target, dict):
+            target[k] = v
+
+
+def extract_jar_cookies(jar: Any) -> dict[str, str]:
+    """Safely extract cookies from curl_cffi Cookies jar without triggering CookieConflict."""
+    out: dict[str, str] = {}
+    if jar is None:
+        return out
+    raw_jar = getattr(jar, "jar", None)
+    if raw_jar is not None:
+        for cookie in raw_jar:
+            name = getattr(cookie, "name", None)
+            val = getattr(cookie, "value", None)
+            domain = (getattr(cookie, "domain", "") or "").lower()
+            if not name or not val:
+                continue
+            if name not in out or domain.endswith(".google.com"):
+                out[str(name)] = str(val)
+        return out
+    if isinstance(jar, dict):
+        for k, v in jar.items():
+            if isinstance(k, str) and isinstance(v, str) and v:
+                out[k] = v
+    return out
+
+
+def persist_cookies(cookies_path: Path, existing_cookies: dict[str, str], jar: Any) -> bool:
+    """Atomically write rotated cookies back to gemini_cookies.json when changed."""
+    fresh = extract_jar_cookies(jar)
+    if not fresh:
+        return False
+    merged = dict(existing_cookies)
+    for k, v in fresh.items():
+        if k and v:
+            merged[k] = v
+
+    old_psidts = existing_cookies.get("__Secure-1PSIDTS")
+    old_psidcc = existing_cookies.get("__Secure-1PSIDCC")
+    new_psid = merged.get("__Secure-1PSID") or existing_cookies.get("__Secure-1PSID") or ""
+    new_psidts = merged.get("__Secure-1PSIDTS") or ""
+    new_psidcc = merged.get("__Secure-1PSIDCC")
+    if not new_psid:
+        return False
+    if new_psidts == old_psidts and new_psidcc == old_psidcc:
+        return False
+
+    tmp_path = cookies_path.with_suffix(".json.tmp")
+    tmp_path.write_text(
+        json.dumps(
+            {
+                "secure_1psid": new_psid,
+                "secure_1psidts": new_psidts,
+                "cookies": merged,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    os.replace(tmp_path, cookies_path)
+    return True
+
+
+def is_authenticated(client: Any) -> bool:
+    status = getattr(client, "account_status", None)
+    if status is None:
+        return True
+    name = getattr(status, "name", str(status)).upper()
+    return name != "UNAUTHENTICATED"
+
+
+async def init_authenticated_client(
+    GeminiClient: Any,
+    clear_cookies_cache: Any,
+    rotate_1psidts: Any,
+    psid: str,
+    psidts: str | None,
+    extra_cookies: dict[str, str],
+) -> tuple[Any, str]:
+    """Initialize GeminiClient, clearing stale cache and retrying once if UNAUTHENTICATED."""
+    last_status = "UNKNOWN"
+    last_source = "unknown"
+
+    for attempt in (1, 2):
+        client = GeminiClient(psid, psidts)
+        apply_cookies(client, extra_cookies, psid, psidts)
+        try:
+            await asyncio.wait_for(
+                client.init(timeout=30, auto_close=False, auto_refresh=False),
+                timeout=35,
+            )
+        except asyncio.TimeoutError:
+            await safe_close(client)
+            raise TimeoutError(
+                "Init Gemini Web timeout (kemungkinan HTTP 401 / cookie kedaluwarsa). "
+                "Jalankan ulang login-gemini.bat."
+            )
+        except Exception:
+            await safe_close(client)
+            raise
+
+        last_source = str(getattr(client, "_cookie_source", "unknown"))
+        status_obj = getattr(client, "account_status", None)
+        last_status = getattr(status_obj, "name", str(status_obj))
+
+        if is_authenticated(client):
+            return client, last_source
+
+        # Attempt 1 saw UNAUTHENTICATED: clear stale cache, try rotating __Secure-1PSIDTS, then retry once.
+        if attempt == 1:
+            try:
+                clear_cookies_cache(client.cookies, False)
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                live = getattr(client, "client", None)
+                if live is not None:
+                    rotated = await rotate_1psidts(live, False)
+                    if rotated:
+                        psidts = rotated
+                        extra_cookies["__Secure-1PSIDTS"] = rotated
+            except Exception:  # noqa: BLE001
+                pass
+            await safe_close(client)
+            continue
+
+        await safe_close(client)
+
+    raise PermissionError(
+        f"Sesi Gemini Web UNAUTHENTICATED (status={last_status}, source={last_source}, "
+        f"cookies={len(extra_cookies)}). Jalankan ulang login-gemini.bat dan kirim 1 pesan singkat di Gemini sebelum tekan ENTER."
+    )
+
+
+async def safe_close(client: Any) -> None:
+    close_fn = getattr(client, "close", None)
+    if callable(close_fn):
+        try:
+            await close_fn()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 async def run_bridge(args: argparse.Namespace) -> None:
-    cookies_path = Path(args.cookies)
+    cookies_path = Path(args.cookies).resolve()
     if not cookies_path.is_file():
         emit(
             {
@@ -44,6 +209,10 @@ async def run_bridge(args: argparse.Namespace) -> None:
             },
             exit_code=3,
         )
+
+    # Isolate gemini_webapi cookie cache next to gemini_cookies.json so stale %TEMP% caches never shadow it.
+    cache_dir = cookies_path.parent / ".gwa_cache"
+    os.environ["GEMINI_COOKIE_PATH"] = str(cache_dir)
 
     try:
         cookies_data = json.loads(cookies_path.read_text(encoding="utf-8"))
@@ -57,8 +226,17 @@ async def run_bridge(args: argparse.Namespace) -> None:
             exit_code=3,
         )
 
-    psid = str(cookies_data.get("secure_1psid") or "").strip()
-    psidts = str(cookies_data.get("secure_1psidts") or "").strip() or None
+    raw_extra = cookies_data.get("cookies")
+    extra_cookies: dict[str, str] = (
+        {str(k): str(v) for k, v in raw_extra.items() if k and v}
+        if isinstance(raw_extra, dict)
+        else {}
+    )
+    psid = str(cookies_data.get("secure_1psid") or extra_cookies.get("__Secure-1PSID") or "").strip()
+    psidts = (
+        str(cookies_data.get("secure_1psidts") or extra_cookies.get("__Secure-1PSIDTS") or "").strip()
+        or None
+    )
     if not psid:
         emit(
             {
@@ -68,15 +246,22 @@ async def run_bridge(args: argparse.Namespace) -> None:
             },
             exit_code=3,
         )
+    extra_cookies["__Secure-1PSID"] = psid
+    if psidts:
+        extra_cookies["__Secure-1PSIDTS"] = psidts
 
     prompt = Path(args.prompt_file).read_text(encoding="utf-8")
     files = [Path(p) for p in (args.image or [])]
     for f in files:
         if not f.is_file():
-            emit({"ok": False, "error_code": "BAD_INPUT", "error": f"File gambar tidak ditemukan: {f}"}, exit_code=2)
+            emit(
+                {"ok": False, "error_code": "BAD_INPUT", "error": f"File gambar tidak ditemukan: {f}"},
+                exit_code=2,
+            )
 
     try:
         from gemini_webapi import GeminiClient
+        from gemini_webapi.utils.rotate_1psidts import clear_cookies_cache, rotate_1psidts
     except Exception as exc:  # noqa: BLE001
         emit(
             {
@@ -87,41 +272,18 @@ async def run_bridge(args: argparse.Namespace) -> None:
             exit_code=1,
         )
 
-    extra_cookies = cookies_data.get("cookies") if isinstance(cookies_data.get("cookies"), dict) else {}
-    client = GeminiClient(psid, psidts)
-    if extra_cookies and hasattr(client, "cookies"):
-        target = client.cookies
-        for k, v in extra_cookies.items():
-            if not isinstance(k, str) or not isinstance(v, str) or not v:
-                continue
-            if hasattr(target, "set"):
-                try:
-                    # curl_cffi Cookies require domain=".google.com" for authenticated batchexecute calls.
-                    target.set(k, v, domain=".google.com", path="/")
-                except TypeError:
-                    target.set(k, v)
-                except Exception:  # noqa: BLE001
-                    pass
-            elif isinstance(target, dict):
-                target.setdefault(k, v)
+    client: Any = None
     try:
-        # Guard against upstream gemini_webapi self-lock deadlock on HTTP 401 inside _fetch_user_status.
-        await asyncio.wait_for(
-            client.init(timeout=30, auto_close=False, auto_refresh=False),
-            timeout=35,
+        client, cookie_source = await init_authenticated_client(
+            GeminiClient,
+            clear_cookies_cache,
+            rotate_1psidts,
+            psid,
+            psidts,
+            extra_cookies,
         )
-    except asyncio.TimeoutError:
-        emit(
-            {
-                "ok": False,
-                "error_code": "AUTH_REQUIRED",
-                "error": (
-                    "Init Gemini Web timeout (biasanya karena HTTP 401 / cookie kedaluwarsa atau "
-                    "__Secure-1PSIDTS kosong). Jalankan ulang login-gemini.bat dan kirim 1 pesan singkat di Gemini sebelum tekan ENTER."
-                ),
-            },
-            exit_code=3,
-        )
+    except (TimeoutError, PermissionError) as exc:
+        emit({"ok": False, "error_code": "AUTH_REQUIRED", "error": str(exc)}, exit_code=3)
     except Exception as exc:  # noqa: BLE001
         code = "AUTH_REQUIRED" if is_auth_error(exc) else "INIT_ERROR"
         emit(
@@ -162,44 +324,24 @@ async def run_bridge(args: argparse.Namespace) -> None:
                 exit_code=1,
             )
 
-        # Persist refreshed __Secure-1PSIDTS / __Secure-1PSIDCC when rotated by Gemini Web.
-        try:
-            refreshed = getattr(client, "cookies", None) or {}
-            if hasattr(refreshed, "get"):
-                new_psid = refreshed.get("__Secure-1PSID") or psid
-                new_psidts = refreshed.get("__Secure-1PSIDTS") or psidts
-                new_psidcc = refreshed.get("__Secure-1PSIDCC")
-            else:
-                new_psid, new_psidts, new_psidcc = psid, psidts, None
-            changed = bool(new_psidts and new_psidts != psidts)
-            if isinstance(extra_cookies, dict) and new_psidcc and new_psidcc != extra_cookies.get("__Secure-1PSIDCC"):
-                changed = True
-            if changed:
-                merged = dict(extra_cookies) if isinstance(extra_cookies, dict) else {}
-                merged["__Secure-1PSID"] = new_psid
-                if new_psidts:
-                    merged["__Secure-1PSIDTS"] = new_psidts
-                if new_psidcc:
-                    merged["__Secure-1PSIDCC"] = new_psidcc
-                cookies_path.write_text(
-                    json.dumps(
-                        {
-                            "secure_1psid": new_psid,
-                            "secure_1psidts": new_psidts,
-                            "cookies": merged,
-                        },
-                        indent=2,
-                    ),
-                    encoding="utf-8",
-                )
-        except Exception:  # noqa: BLE001
-            pass
+        if is_authenticated(client):
+            try:
+                persist_cookies(cookies_path, extra_cookies, getattr(client, "cookies", None))
+            except Exception:  # noqa: BLE001
+                pass
+
+        usage = getattr(client, "usage_info", None) or {}
+        tier_label = ""
+        if isinstance(usage, dict) and isinstance(usage.get("tier"), dict):
+            tier_label = str(usage["tier"].get("label") or "")
 
         emit(
             {
                 "ok": True,
                 "text": text,
                 "model_used": model_used,
+                "cookie_source": cookie_source,
+                "tier": tier_label,
                 "url": "https://gemini.google.com/app",
             },
             exit_code=0,
@@ -213,12 +355,7 @@ async def run_bridge(args: argparse.Namespace) -> None:
             exit_code=3 if code == "AUTH_REQUIRED" else 1,
         )
     finally:
-        close_fn = getattr(client, "close", None)
-        if callable(close_fn):
-            try:
-                await close_fn()
-            except Exception:  # noqa: BLE001
-                pass
+        await safe_close(client)
 
 
 def main() -> None:
@@ -226,7 +363,7 @@ def main() -> None:
     parser.add_argument("--cookies", required=True, help="Path to gemini_cookies.json")
     parser.add_argument("--prompt-file", required=True, help="Path to UTF-8 prompt text file")
     parser.add_argument("--image", action="append", default=[], help="Local image file path (repeatable)")
-    parser.add_argument("--model", default="", help="Optional Gemini Web model name (e.g. gemini-2.5-pro)")
+    parser.add_argument("--model", default="", help="Optional Gemini Web model name (e.g. gemini-helium)")
     args = parser.parse_args()
     asyncio.run(run_bridge(args))
 

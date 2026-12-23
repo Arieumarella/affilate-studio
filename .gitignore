@@ -2,6 +2,7 @@
 .env
 worker.env
 gemini_cookies.json
+.gwa_cache/
 
 # SQLite Databases
 *.db
