@@ -7,7 +7,8 @@
   "scripts": {
     "build": "tsc",
     "start": "node dist/daemon.js",
-    "login": "node dist/login_helper.js"
+    "login": "node dist/login_helper.js",
+    "capture": "node dist/capture.js"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

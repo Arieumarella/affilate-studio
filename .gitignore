@@ -16,6 +16,7 @@ dist-packages/
 
 # Worker Runtime & Artifacts
 chrome_profile/
+gflow_home/
 raw_videos/
 debug_artifacts/
 worker.lock

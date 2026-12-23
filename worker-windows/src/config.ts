@@ -29,6 +29,12 @@ export interface WorkerConfig {
   gflowBrowserVisibility: 'auto' | 'headed' | 'headless';
   gflowExtendVisibility: 'auto' | 'headed' | 'headless';
   gflowTimeoutMs: number;
+  // Browser launch for research/login. "cdp" = spawn real Chrome ourselves and
+  // attach via CDP (Shopee CAPTCHA requires it). "playwright" = launchPersistentContext.
+  chromeLaunchMode: 'cdp' | 'playwright';
+  chromeCdpPort: number;
+  // Browser channel for Playwright launch mode (real Chrome required by Shopee anti-bot)
+  chromeChannel: string;
 }
 
 export function loadConfig(): WorkerConfig {
@@ -124,6 +130,12 @@ export function loadConfig(): WorkerConfig {
     gflowBrowserVisibility,
     gflowExtendVisibility,
     gflowTimeoutMs,
+    chromeLaunchMode:
+      (process.env.CHROME_LAUNCH_MODE || 'cdp').trim().toLowerCase() === 'playwright'
+        ? 'playwright'
+        : 'cdp',
+    chromeCdpPort: Number.parseInt(process.env.CHROME_CDP_PORT || '9222', 10) || 9222,
+    chromeChannel: (process.env.CHROME_CHANNEL || 'chrome').trim(),
   };
 }
 

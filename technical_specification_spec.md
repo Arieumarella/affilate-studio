@@ -22,8 +22,8 @@
                              │ (Pull / Heartbeat tiap 4 detik, tetap hidup saat render panjang)
                   [Laptop Istri (Windows) — C:\affiliate-worker]
                   ├── dist\daemon.js (Node.js LTS, WORKER_MODE=mock|hybrid|live)
-                  ├── Playwright Chromium (headed, persistent chrome_profile)
-                  │    ├── Riset: TikTok Shop Affiliate / Shopee Affiliate (PENDING F12)
+                  ├── Browser Riset/Gemini (headed, isolated chrome_profile, default CHROME_LAUNCH_MODE=cdp via Chrome asli)
+                  │    ├── Riset: TikTok Shop Affiliate / Shopee Affiliate (PENDING capture / F12)
                   │    └── Prompt & Photo Vision: Gemini Web (PENDING F12)
                   ├── gflow-cli v0.120.0 (via uv, GFLOW_CLI_HOME=C:\affiliate-worker\gflow_home)
                   │    ├── Scene 1: `gflow video i2v` (9:16, veo-lite, headless/auto)
@@ -89,7 +89,8 @@ affilate-studio/
 │   │   ├── config.ts            # env loader (WORKER_MODE, GFLOW_* vars)
 │   │   ├── api.ts               # heartbeat, claim, candidates, itemContext, downloadRef, complete
 │   │   ├── lock.ts              # PID-based worker.lock
-│   │   ├── browser.ts           # launchPersistentContext(headless: false)
+│   │   ├── browser.ts           # launchIsolatedBrowser() (mode cdp Chrome asli + fallback playwright) & disposeBrowser()
+│   │   ├── capture.ts           # Dev tool sementara: rekam klik + JSON XHR (tersanitasi) untuk Milestone 4
 │   │   ├── login_helper.ts      # Pembuka 4 tab login awal (Playwright)
 │   │   ├── media.ts             # FFmpeg preview 720p +faststart, thumb, concat (path '/'), cleanup
 │   │   └── adapters/
@@ -101,7 +102,9 @@ affilate-studio/
 │   │       └── gemini_web.ts        # PENDING (Milestone 5b)
 │   ├── start-worker.bat         # menjalankan `node dist\daemon.js`
 │   ├── login-gflow.bat          # login Google Flow via `gflow auth login --browser chrome`
-│   └── login-sekali.bat         # login Playwright (TikTok/Shopee/Gemini)
+│   ├── login-sekali.bat         # login browser terisolasi (TikTok/Shopee/Gemini)
+│   ├── capture-sekali.bat       # dev tool sementara: jalankan `node dist\capture.js`
+│   └── tes-chrome-biasa.bat     # diagnostik sementara: uji CAPTCHA Shopee di Chrome manual
 └── deploy/
     ├── README.md
     ├── build-stb-arm64.ps1      # build studio-web + cargo zigbuild ARM64 musl

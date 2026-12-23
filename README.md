@@ -8,8 +8,8 @@ Internal single-user web app to automate short vertical (9:16) affiliate video w
 | :--- | :--- | :--- |
 | **1** | `studio-api/` (Rust Axum + SQLite WAL + `scoring.rs` + `50 MB` upload + worker context/ref routes) | **Done** (`13/13` `cargo test` passed) |
 | **2** | `studio-web/` (React 18 + Vite 6 + Tailwind v4 + embedded via `rust-embed`) | **Done** (`vite build` + embedded UI test passed) |
-| **3** | `worker-windows/` (`daemon.ts`, `media.ts`, `mock.ts`, `lock.ts`, `.bat` launchers) | **Done** (E2E smoke test + FFmpeg verified) |
-| **4** | `tiktok_affiliate.ts` & `shopee_affiliate.ts` (real research adapters) | **Pending** (waiting F12 selectors) |
+| **3** | `worker-windows/` (`daemon.ts`, `media.ts`, `mock.ts`, `lock.ts`, `browser.ts` mode `cdp`, `.bat` launchers, `capture.ts` dev tool) | **Done** (E2E smoke test + FFmpeg verified) |
+| **4** | `tiktok_affiliate.ts` & `shopee_affiliate.ts` (real research adapters) | **In Progress** (CDP + capture tool ready; waiting product search capture / CAPTCHA check) |
 | **5a** | **Google Flow render** via **`gflow-cli`** (`worker-windows/src/adapters/google_flow.ts`) | **Done & live-verified** (`i2v` + `extend` `headed` + auto-retry) |
 | **5b** | `gemini_web.ts` (real photo vision + JSON scene/caption prompt) | **Pending** (waiting F12 selectors) |
 | **6** | Packaging (`deploy/build-stb-arm64.ps1`, `deploy/pack-worker-zip.ps1`, `systemd`) | **Done & deployed** (STB `v0.1.1`, Worker ZIP `24.6 KB`) |

@@ -7,10 +7,15 @@ Bacalah `README.md`, `product_requirements_document_prd.md`, dan `technical_spec
 ## 1. Status Milestone Terkini & Alur Kerja
 Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hanya item yang masih `PENDING`:
 
+### Aturan Wajib Setiap Selesai Perubahan / Fitur
+- **Push langsung ke GitHub:** Setiap perubahan atau fitur yang sudah diverifikasi jalan/lulus build/test **wajib langsung di-commit dan di-push ke `origin main`** (tanpa menumpuk perubahan lokal).
+- **Sinkronisasi dokumentasi:** Bila ada perubahan perilaku, config, env, endpoint, arsitektur, atau status milestone, **wajib langsung perbarui** `README.md`, `product_requirements_document_prd.md`, `technical_specification_spec.md`, dan `agent_rules_guidelines_agents.md` dalam commit yang sama (atau berurutan).
+- **Kode efisien & anti-slop:** Tulis perubahan sekecil dan sejelas mungkin (tanpa duplikasi helper, tanpa abstraksi spekulatif, tanpa *dead code*, tanpa *over-commenting*), ikuti pola yang sudah ada agar mudah dirawat dan dikembangkan.
+
 1. **[SELESAI]** `studio-api/` (Rust Axum `0.8` + SQLite WAL + `scoring.rs` + limit upload `50 MB` + endpoint worker context/ref + `13/13` `cargo test` lulus).
 2. **[SELESAI]** `studio-web/` (React 18 + Vite 6 + Tailwind v4 + embed via `rust-embed`, SPA fallback + JSON `404` untuk `/api/*`).
-3. **[SELESAI]** `worker-windows/` (daemon dengan background heartbeat saat render panjang, `media.ts` FFmpeg normalisasi path Windows, `mock.ts`, `lock.ts`, `browser.ts`, `login_helper.ts`, `start-worker.bat`, `login-sekali.bat`, `login-gflow.bat`).
-4. **[PENDING — lanjutkan di sini]** Adapter `tiktok_affiliate.ts` & `shopee_affiliate.ts` (setelah user kirim selector F12 untuk `config/tiktok_affiliate_selectors.json` & `config/shopee_affiliate_selectors.json`).
+3. **[SELESAI]** `worker-windows/` (daemon dengan background heartbeat saat render panjang, `media.ts` FFmpeg normalisasi path Windows, `mock.ts`, `lock.ts`, `browser.ts` dengan mode `cdp` Chrome asli + fallback Playwright, `login_helper.ts`, `start-worker.bat`, `login-sekali.bat`, `login-gflow.bat`, plus alat diagnostik capture sementara `capture.ts` / `capture-sekali.bat` / `tes-chrome-biasa.bat`).
+4. **[PENDING — lanjutkan di sini]** Adapter `tiktok_affiliate.ts` & `shopee_affiliate.ts` (sedang tahap investigasi CAPTCHA Shopee & capture respons/selector nyata di `config/tiktok_affiliate_selectors.json` & `config/shopee_affiliate_selectors.json`).
 5. **[SEBAGIAN SELESAI]**
    - **5a. Google Flow (`google_flow.ts` via `gflow-cli`) — [SELESAI & LIVE-VERIFIED]** — *jangan diganti dengan Playwright selector*.
    - **5b. Gemini Web (`gemini_web.ts`) — [PENDING]** (setelah user kirim selector F12 untuk `config/gemini_selectors.json`).
@@ -38,7 +43,7 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
   - **Auto-retry aman:** ulang otomatis maks `3×` (jeda awal `6s`, backoff `10s`) **hanya** bila output secara eksplisit menyebut `"nothing was clicked or submitted"` (seperti timeout RPC `Zzl0ze` 30s — 0 kredit terpakai).
   - **Anti double-billing:** selain kasus di atas, bila `charged === "maybe"` atau `next_action === "reconcile"`, wajib berhenti dengan error **`[NO_RETRY]`** dan menyertakan detail error mentah (`stderr`/`stdout`/`problem.detail`).
   - **Auth mapping:** `exit_code === 3` **atau** `error.next_action === "reauth"` (termasuk `exit_code === 2` `ProfileDirectoryNotFound`) wajib dipetakan ke `AuthRequiredError` (`PAUSED_AUTH`).
-- Untuk adapter Playwright (**TikTok/Shopee/Gemini**), selalu jalankan `chromium.launchPersistentContext` dengan `headless: false` dan profil terisolasi (`CHROME_PROFILE_DIR`).
+- Untuk adapter Playwright (**TikTok/Shopee/Gemini**), selalu jalankan browser **`headed`** dengan profil terisolasi (`CHROME_PROFILE_DIR`) via `launchIsolatedBrowser()` di `src/browser.ts` (default `CHROME_LAUNCH_MODE=cdp` menjalankan Chrome asli + `connectOverCDP` agar CAPTCHA Shopee tidak terpicu flag otomasi Playwright; fallback ke `launchPersistentContext` dengan `channel: 'chrome'`). Selalu panggil `disposeBrowser()` saat menutup proses yang di-spawn sendiri.
 - Saat terdeteksi login/2FA/CAPTCHA (`AUTH_REQUIRED`), **jangan menutup jendela browser** agar user bisa menyelesaikannya langsung lalu klik *Sudah Beres, Lanjutkan*.
 - Gunakan `worker.lock` (`src/lock.ts`) untuk mencegah bentrok profil Chromium.
 - Pertahankan **background heartbeat timer** di `daemon.ts` selama job panjang berjalan agar status dashboard tetap `RUNNING`/`Live` dan perintah `STOP_NOW`/`STOP_GRACEFUL` tetap diterima.
