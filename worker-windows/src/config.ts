@@ -147,7 +147,7 @@ export function loadConfig(): WorkerConfig {
     gflowExtendVisibility,
     gflowTimeoutMs,
     geminiBridgeBin: (process.env.GEMINI_BRIDGE_BIN || 'uv').trim(),
-    geminiModel: (process.env.GEMINI_MODEL || 'gemini-pro').trim(),
+    geminiModel: (process.env.GEMINI_MODEL || 'gemini-helium').trim(),
     geminiCookiesFile:
       (process.env.GEMINI_COOKIES_FILE || '').trim() ||
       path.join(configDir, 'gemini_cookies.json'),

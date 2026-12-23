@@ -94,17 +94,20 @@ async def run_bridge(args: argparse.Namespace) -> None:
         for k, v in extra_cookies.items():
             if not isinstance(k, str) or not isinstance(v, str) or not v:
                 continue
-            if isinstance(target, dict):
-                target.setdefault(k, v)
-            elif hasattr(target, "set"):
+            if hasattr(target, "set"):
                 try:
+                    # curl_cffi Cookies require domain=".google.com" for authenticated batchexecute calls.
+                    target.set(k, v, domain=".google.com", path="/")
+                except TypeError:
                     target.set(k, v)
                 except Exception:  # noqa: BLE001
                     pass
+            elif isinstance(target, dict):
+                target.setdefault(k, v)
     try:
         # Guard against upstream gemini_webapi self-lock deadlock on HTTP 401 inside _fetch_user_status.
         await asyncio.wait_for(
-            client.init(timeout=30, auto_close=False, auto_refresh=True),
+            client.init(timeout=30, auto_close=False, auto_refresh=False),
             timeout=35,
         )
     except asyncio.TimeoutError:
@@ -138,7 +141,7 @@ async def run_bridge(args: argparse.Namespace) -> None:
                 )
             except Exception as model_exc:  # noqa: BLE001
                 msg = str(model_exc).lower()
-                if "model" in msg or "invalid" in msg or "value" in msg:
+                if "model" in msg or "invalid" in msg or "value" in msg or "unknown" in msg:
                     model_used = "default_fallback"
                     response = await client.generate_content(
                         prompt,

@@ -33,7 +33,7 @@
      • Unduh multi-foto galeri asli -> filter teknis + skor vision
        -> Auto-Pick Foto terbersih (fallback ke toko #2 jika foto #1 buruk)
 [3. Worker Laptop Istri — Produksi Video Otomatis]
-     • Gemini Web Pro via `gemini-webapi` (Milestone 5b — SELESAI, siap uji login live)
+     • Gemini Web Pro via `gemini-webapi` 2.1.1 (Milestone 5b — SELESAI & VERIFIED PRO `gemini-helium`)
        -> login sekali via `login-gemini.bat` (tanpa F12)
        -> unggah foto asli terpilih -> JSON scene + caption TikTok/Shopee terpisah
      • Google Flow via `gflow-cli` (SELESAI & LIVE-VERIFIED)

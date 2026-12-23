@@ -192,10 +192,10 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - **Login tanpa F12 (`login-gemini.bat`):** `src/login_gemini.ts` membuka Chrome terisolasi ke `https://gemini.google.com/app`, menunggu user login lalu menekan `ENTER`, dan mengekspor `__Secure-1PSID` & `__Secure-1PSIDTS` dari domain `gemini.google.com` / `google.com` ke `config/gemini_cookies.json` (gitignored, dikecualikan dari ZIP).
 - **Env konfigurasi (`worker.env`):**
   - `GEMINI_BRIDGE_BIN=uv` (pin `--python 3.12` lewat `GEMINI_PYTHON_VERSION` opsional agar wheel Windows `pydantic-core`/`orjson` tidak mencoba build Rust; bisa juga path Python langsung)
-  - `GEMINI_MODEL=gemini-pro` (sesuai enum `gemini-webapi 2.1.1`: `gemini-pro`, `gemini-pro-plus`, `gemini-pro-advanced`; fallback 1× ke default bila tidak dikenali)
+  - `GEMINI_MODEL=gemini-helium` (model live terdaftar pada akun Pro: `gemini-otomatis`, `gemini-helium`, `gemini-neon`; fallback 1× ke default bila tidak dikenali)
   - `GEMINI_COOKIES_FILE=C:\affiliate-worker\config\gemini_cookies.json`
   - `GEMINI_TIMEOUT_MS=180000`
-- **Alur `gemini_bridge.py`:** baca cookie + prompt UTF-8 + file gambar asli (`GET /api/worker/media/{id}?kind=ref`) → `GeminiClient.generate_content` → simpan otomatis rotasi `__Secure-1PSIDTS` → tutup client (`finally: await client.close()`) → emit 1 baris JSON (`ok`, `text`, `model_used`, `url`) tanpa pernah mencetak cookie.
+- **Alur `gemini_bridge.py`:** baca seluruh cookie (`cookies` map incl. `__Secure-1PSID`, `__Secure-1PSIDTS`, `__Secure-1PSIDCC`) → inject via `target.set(k, v, domain=".google.com", path="/")` pada `curl_cffi` Cookies → `client.init(auto_refresh=False)` dalam `asyncio.wait_for(35s)` (terverifikasi `Account status: AVAILABLE`, `tier=PRO`) → `generate_content` dengan prompt UTF-8 + file gambar asli (`GET /api/worker/media/{id}?kind=ref`) → simpan otomatis rotasi cookie → tutup client (`finally: await client.close()`) → emit 1 baris JSON (`ok`, `text`, `model_used`, `url`) tanpa pernah mencetak cookie.
 - **Validasi & Retry:** `parseAndValidateGeminiJson` menerima JSON murni atau *markdown fenced*, memaksa `scene 1 = generate` & `scene 2..N = extend`, mewajibkan `caption_tiktok` & `caption_shopee` terpisah, melakukan `1×` retry perbaikan JSON otomatis, dan memetakan `exit_code === 3` / `AUTH_REQUIRED` → `AuthRequiredError` (`PAUSED_AUTH`).
 
 ## 7. Kontrak API Utama (`studio-api`)
