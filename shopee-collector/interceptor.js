@@ -3,7 +3,7 @@
   window.__asShopeeHooked = true;
 
   const MSG_SOURCE = 'as-shopee-collector';
-  const MAX_BODY_CHARS = 500000;
+  const MAX_BODY_CHARS = 1500000;
   const SKIP_URL_PARTS = [
     '/login',
     '/passport',
@@ -35,29 +35,38 @@
     'csrf_token',
   ]);
 
+  function resolveUrl(rawUrl) {
+    try {
+      return new URL(String(rawUrl || ''), location.href);
+    } catch {
+      return null;
+    }
+  }
+
   function shouldSkip(rawUrl) {
-    const lower = String(rawUrl || '').toLowerCase();
-    if (!lower.includes('shopee.co.id')) return true;
+    const parsed = resolveUrl(rawUrl);
+    if (!parsed) return true;
+    const lower = parsed.href.toLowerCase();
+    if (!parsed.hostname.toLowerCase().includes('shopee.co.id')) return true;
     if (/\.(png|jpe?g|webp|gif|svg|ico|woff2?|ttf|css|js|mp4)(\?|$)/.test(lower)) return true;
     return SKIP_URL_PARTS.some((part) => lower.includes(part));
   }
 
   function sanitizeUrl(rawUrl) {
-    try {
-      const u = new URL(rawUrl, location.href);
-      for (const k of Array.from(u.searchParams.keys())) {
-        if (SENSITIVE_PARAMS.has(k.toLowerCase())) {
-          u.searchParams.delete(k);
-        }
+    const parsed = resolveUrl(rawUrl);
+    if (!parsed) return String(rawUrl || '');
+    for (const k of Array.from(parsed.searchParams.keys())) {
+      if (SENSITIVE_PARAMS.has(k.toLowerCase())) {
+        parsed.searchParams.delete(k);
       }
-      return u.toString();
-    } catch {
-      return String(rawUrl || '');
     }
+    return parsed.toString();
   }
 
   function emit(url, method, status, rawText) {
     if (!rawText || rawText.length > MAX_BODY_CHARS) return;
+    const trimmed = rawText.trimStart();
+    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return;
     let body;
     try {
       body = JSON.parse(rawText);
@@ -90,8 +99,6 @@
     if (!shouldSkip(url)) {
       promise
         .then((resp) => {
-          const ct = (resp.headers.get('content-type') || '').toLowerCase();
-          if (!ct.includes('json')) return;
           resp
             .clone()
             .text()
@@ -116,8 +123,15 @@
     if (meta && !shouldSkip(meta.url)) {
       this.addEventListener('load', () => {
         try {
-          const ct = (this.getResponseHeader('content-type') || '').toLowerCase();
-          if (!ct.includes('json')) return;
+          if (this.responseType === 'json' && this.response != null) {
+            emit(
+              this.responseURL || meta.url,
+              meta.method,
+              this.status,
+              JSON.stringify(this.response),
+            );
+            return;
+          }
           if (this.responseType && this.responseType !== 'text') return;
           emit(this.responseURL || meta.url, meta.method, this.status, this.responseText);
         } catch {

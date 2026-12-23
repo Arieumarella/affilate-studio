@@ -1,8 +1,11 @@
 (() => {
   const MSG_SOURCE = 'as-shopee-collector';
   const STORAGE_KEY = 'as_shopee_captures_v1';
+  const STATUS_KEY = 'as_shopee_last_hook';
   const MAX_ENTRIES = 80;
   const MAX_TOTAL_BYTES = 7 * 1024 * 1024;
+
+  chrome.storage.local.set({ [STATUS_KEY]: new Date().toISOString() }).catch(() => {});
 
   function hashString(str) {
     let h = 2166136261;

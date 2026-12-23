@@ -42,9 +42,14 @@ function render(entries) {
 }
 
 async function refresh() {
-  const stored = await chrome.storage.local.get(STORAGE_KEY);
+  const stored = await chrome.storage.local.get([STORAGE_KEY, 'as_shopee_last_hook']);
   const entries = Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : [];
   render(entries);
+  if (entries.length === 0 && !stored.as_shopee_last_hook) {
+    msgEl.textContent = 'Tip: refresh (F5) tab Shopee Affiliate setelah memasang ekstensi.';
+  } else if (entries.length === 0) {
+    msgEl.textContent = 'Ekstensi aktif. Klik halaman 2 / cari keyword baru.';
+  }
 }
 
 downloadBtn.addEventListener('click', () => {

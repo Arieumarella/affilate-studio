@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Affiliate Studio — Shopee Collector",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read-only collector for Shopee Affiliate Indonesia JSON responses (no CDP, no Playwright).",
   "permissions": ["storage"],
   "host_permissions": ["https://affiliate.shopee.co.id/*"],
