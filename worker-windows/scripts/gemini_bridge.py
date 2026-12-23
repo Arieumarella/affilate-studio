@@ -87,7 +87,20 @@ async def run_bridge(args: argparse.Namespace) -> None:
             exit_code=1,
         )
 
+    extra_cookies = cookies_data.get("cookies") if isinstance(cookies_data.get("cookies"), dict) else {}
     client = GeminiClient(psid, psidts)
+    if extra_cookies and hasattr(client, "cookies"):
+        target = client.cookies
+        for k, v in extra_cookies.items():
+            if not isinstance(k, str) or not isinstance(v, str) or not v:
+                continue
+            if isinstance(target, dict):
+                target.setdefault(k, v)
+            elif hasattr(target, "set"):
+                try:
+                    target.set(k, v)
+                except Exception:  # noqa: BLE001
+                    pass
     try:
         # Guard against upstream gemini_webapi self-lock deadlock on HTTP 401 inside _fetch_user_status.
         await asyncio.wait_for(
@@ -146,15 +159,32 @@ async def run_bridge(args: argparse.Namespace) -> None:
                 exit_code=1,
             )
 
-        # Persist refreshed __Secure-1PSIDTS when rotated by Gemini Web.
+        # Persist refreshed __Secure-1PSIDTS / __Secure-1PSIDCC when rotated by Gemini Web.
         try:
             refreshed = getattr(client, "cookies", None) or {}
-            new_psid = refreshed.get("__Secure-1PSID") or psid
-            new_psidts = refreshed.get("__Secure-1PSIDTS") or psidts
-            if new_psidts and new_psidts != psidts:
+            if hasattr(refreshed, "get"):
+                new_psid = refreshed.get("__Secure-1PSID") or psid
+                new_psidts = refreshed.get("__Secure-1PSIDTS") or psidts
+                new_psidcc = refreshed.get("__Secure-1PSIDCC")
+            else:
+                new_psid, new_psidts, new_psidcc = psid, psidts, None
+            changed = bool(new_psidts and new_psidts != psidts)
+            if isinstance(extra_cookies, dict) and new_psidcc and new_psidcc != extra_cookies.get("__Secure-1PSIDCC"):
+                changed = True
+            if changed:
+                merged = dict(extra_cookies) if isinstance(extra_cookies, dict) else {}
+                merged["__Secure-1PSID"] = new_psid
+                if new_psidts:
+                    merged["__Secure-1PSIDTS"] = new_psidts
+                if new_psidcc:
+                    merged["__Secure-1PSIDCC"] = new_psidcc
                 cookies_path.write_text(
                     json.dumps(
-                        {"secure_1psid": new_psid, "secure_1psidts": new_psidts},
+                        {
+                            "secure_1psid": new_psid,
+                            "secure_1psidts": new_psidts,
+                            "cookies": merged,
+                        },
                         indent=2,
                     ),
                     encoding="utf-8",

@@ -192,7 +192,7 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - **Login tanpa F12 (`login-gemini.bat`):** `src/login_gemini.ts` membuka Chrome terisolasi ke `https://gemini.google.com/app`, menunggu user login lalu menekan `ENTER`, dan mengekspor `__Secure-1PSID` & `__Secure-1PSIDTS` dari domain `gemini.google.com` / `google.com` ke `config/gemini_cookies.json` (gitignored, dikecualikan dari ZIP).
 - **Env konfigurasi (`worker.env`):**
   - `GEMINI_BRIDGE_BIN=uv` (pin `--python 3.12` lewat `GEMINI_PYTHON_VERSION` opsional agar wheel Windows `pydantic-core`/`orjson` tidak mencoba build Rust; bisa juga path Python langsung)
-  - `GEMINI_MODEL=gemini-2.5-pro` (fallback 1× ke default jika nama model tidak dikenali versi `gemini-webapi`)
+  - `GEMINI_MODEL=gemini-pro` (sesuai enum `gemini-webapi 2.1.1`: `gemini-pro`, `gemini-pro-plus`, `gemini-pro-advanced`; fallback 1× ke default bila tidak dikenali)
   - `GEMINI_COOKIES_FILE=C:\affiliate-worker\config\gemini_cookies.json`
   - `GEMINI_TIMEOUT_MS=180000`
 - **Alur `gemini_bridge.py`:** baca cookie + prompt UTF-8 + file gambar asli (`GET /api/worker/media/{id}?kind=ref`) → `GeminiClient.generate_content` → simpan otomatis rotasi `__Secure-1PSIDTS` → tutup client (`finally: await client.close()`) → emit 1 baris JSON (`ok`, `text`, `model_used`, `url`) tanpa pernah mencetak cookie.

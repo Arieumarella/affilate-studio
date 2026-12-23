@@ -32,14 +32,18 @@ async function main(): Promise<void> {
     });
     rl.close();
 
-    const cookies = await ctx.cookies(['https://gemini.google.com', 'https://google.com']);
-    const pickCookie = (name: string): string => {
-      const matches = cookies.filter((c) => c.name === name && c.value);
-      const googleDomain = matches.find((c) => c.domain.endsWith('.google.com'));
-      return (googleDomain ?? matches[0])?.value || '';
-    };
-    const psid = pickCookie('__Secure-1PSID');
-    const psidts = pickCookie('__Secure-1PSIDTS');
+    const rawCookies = await ctx.cookies(['https://gemini.google.com', 'https://google.com']);
+    // Deduplicate cookies, preferring .google.com domain when duplicates exist.
+    const cookieMap: Record<string, string> = {};
+    for (const c of rawCookies) {
+      if (!c.name || !c.value) continue;
+      if (!(c.name in cookieMap) || c.domain.endsWith('.google.com')) {
+        cookieMap[c.name] = c.value;
+      }
+    }
+    const psid = cookieMap['__Secure-1PSID'] || '';
+    const psidts = cookieMap['__Secure-1PSIDTS'] || '';
+    const psidcc = cookieMap['__Secure-1PSIDCC'] || '';
 
     if (!psid) {
       throw new Error(
@@ -59,6 +63,7 @@ async function main(): Promise<void> {
         {
           secure_1psid: psid,
           secure_1psidts: psidts,
+          cookies: cookieMap,
           saved_at: new Date().toISOString(),
         },
         null,
@@ -67,7 +72,7 @@ async function main(): Promise<void> {
       'utf8',
     );
     console.log(
-      `[login-gemini] Sesi berhasil disimpan ke ${cfg.geminiCookiesFile} (1PSID len=${psid.length}, 1PSIDTS len=${psidts.length})`,
+      `[login-gemini] Sesi berhasil disimpan ke ${cfg.geminiCookiesFile} (1PSID=${psid.length}, 1PSIDTS=${psidts.length}, 1PSIDCC=${psidcc.length}, total=${Object.keys(cookieMap).length} cookies)`,
     );
     console.log('[login-gemini] (Tanpa F12 manual. Jangan bagikan/commit file cookie ini.)');
   } finally {
