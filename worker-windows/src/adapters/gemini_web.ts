@@ -1,0 +1,255 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import type { ClaimedJob } from '../api';
+import { loadPromptTemplate, type WorkerConfig } from '../config';
+import { AuthRequiredError, type AdapterContext } from './types';
+
+const execFileAsync = promisify(execFile);
+
+export interface GeminiBridgeResult {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+
+export type GeminiBridgeRunner = (
+  args: {
+    promptFile: string;
+    imagePaths: string[];
+    cfg: WorkerConfig;
+  },
+) => Promise<GeminiBridgeResult>;
+
+export interface ParsedGeminiScene {
+  scene_no: number;
+  mode: 'generate' | 'extend';
+  beat_summary_id: string;
+  prompt_en: string;
+}
+
+export interface ParsedGeminiOutput {
+  scenes: ParsedGeminiScene[];
+  caption_tiktok: string;
+  hashtags_tiktok: string;
+  caption_shopee: string;
+  hashtags_shopee: string;
+}
+
+export function renderGeminiPrompt(
+  template: string,
+  params: {
+    productTitle: string;
+    platform: string;
+    shopName: string;
+    physicalNotes?: string;
+  },
+): string {
+  return template
+    .replaceAll('{{PRODUCT_TITLE}}', params.productTitle || 'Produk')
+    .replaceAll('{{PLATFORM}}', (params.platform || 'shopee').toUpperCase())
+    .replaceAll('{{SHOP_NAME}}', params.shopName || 'Toko')
+    .replaceAll('{{PHYSICAL_NOTES}}', params.physicalNotes || '-');
+}
+
+export function extractJsonObject(rawText: string): Record<string, unknown> | null {
+  const cleaned = rawText
+    .replace(/```json\s*/gi, '')
+    .replace(/```/g, '')
+    .trim();
+  if (!cleaned) return null;
+
+  try {
+    const val = JSON.parse(cleaned);
+    return val && typeof val === 'object' && !Array.isArray(val) ? val : null;
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        const val = JSON.parse(cleaned.slice(start, end + 1));
+        return val && typeof val === 'object' && !Array.isArray(val) ? val : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+export function parseAndValidateGeminiJson(rawText: string): ParsedGeminiOutput {
+  const obj = extractJsonObject(rawText);
+  if (!obj) {
+    throw new Error('Output Gemini tidak berisi JSON valid.');
+  }
+
+  const rawScenes = obj.scenes;
+  if (!Array.isArray(rawScenes) || rawScenes.length === 0) {
+    throw new Error('JSON Gemini tidak memiliki array "scenes".');
+  }
+
+  const scenes: ParsedGeminiScene[] = rawScenes.map((entry, idx) => {
+    const sc = (entry || {}) as Record<string, unknown>;
+    const sceneNo = Number(sc.scene_no) || idx + 1;
+    const promptEn = String(sc.prompt_en || '').trim();
+    if (!promptEn) {
+      throw new Error(`Scene ${sceneNo} dari Gemini tidak memiliki prompt_en.`);
+    }
+    return {
+      scene_no: sceneNo,
+      mode: sceneNo === 1 ? 'generate' : 'extend',
+      beat_summary_id: String(sc.beat_summary_id || '').trim() || `Scene ${sceneNo}`,
+      prompt_en: promptEn,
+    };
+  });
+
+  const captionTiktok = String(obj.caption_tiktok || '').trim();
+  const hashtagsTiktok = String(obj.hashtags_tiktok || '').trim();
+  const captionShopee = String(obj.caption_shopee || '').trim();
+  const hashtagsShopee = String(obj.hashtags_shopee || '').trim();
+
+  if (!captionTiktok || !captionShopee) {
+    throw new Error('JSON Gemini wajib mengisi caption_tiktok dan caption_shopee terpisah.');
+  }
+
+  return {
+    scenes,
+    caption_tiktok: captionTiktok,
+    hashtags_tiktok: hashtagsTiktok || '#tiktokshop',
+    caption_shopee: captionShopee,
+    hashtags_shopee: hashtagsShopee || '#shopeevideo',
+  };
+}
+
+export async function defaultGeminiBridgeRunner(params: {
+  promptFile: string;
+  imagePaths: string[];
+  cfg: WorkerConfig;
+}): Promise<GeminiBridgeResult> {
+  const scriptPath = path.resolve(__dirname, '../../scripts/gemini_bridge.py');
+  const bin = params.cfg.geminiBridgeBin || 'uv';
+  const isUv = path.basename(bin).toLowerCase().startsWith('uv');
+
+  const args: string[] = isUv
+    ? ['run', '--no-project', '--with', 'gemini-webapi', 'python', scriptPath]
+    : [scriptPath];
+
+  args.push('--cookies', params.cfg.geminiCookiesFile, '--prompt-file', params.promptFile);
+  for (const img of params.imagePaths) {
+    args.push('--image', img);
+  }
+  if (params.cfg.geminiModel) {
+    args.push('--model', params.cfg.geminiModel);
+  }
+
+  try {
+    const { stdout, stderr } = await execFileAsync(bin, args, {
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+      timeout: params.cfg.geminiTimeoutMs,
+      maxBuffer: 8 * 1024 * 1024,
+    });
+    return { exitCode: 0, stdout: stdout || '', stderr: stderr || '' };
+  } catch (err) {
+    const e = err as { code?: number | string; stdout?: string; stderr?: string; message?: string };
+    return {
+      exitCode: typeof e.code === 'number' ? e.code : 1,
+      stdout: typeof e.stdout === 'string' ? e.stdout : '',
+      stderr: typeof e.stderr === 'string' ? e.stderr : e.message || '',
+    };
+  }
+}
+
+export class GeminiWebApiAdapter {
+  private readonly runner: GeminiBridgeRunner;
+
+  constructor(runner: GeminiBridgeRunner = defaultGeminiBridgeRunner) {
+    this.runner = runner;
+  }
+
+  async handleGeminiPrompt(
+    job: ClaimedJob,
+    ctx: AdapterContext,
+  ): Promise<Record<string, unknown>> {
+    const itemId = job.content_item_id ?? Number(job.payload.content_item_id ?? 0);
+    if (!itemId) {
+      throw new Error(`Job gemini_prompt #${job.id} tidak memiliki content_item_id.`);
+    }
+
+    const itemCtx = await ctx.api.getItemContext(itemId);
+    if (!itemCtx.selected_image) {
+      throw new Error(`Item #${itemId} belum memiliki foto asli terpilih (is_selected=1).`);
+    }
+
+    const workDir = path.join(ctx.config.rawVideosDir, `item_${itemId}`);
+    fs.mkdirSync(workDir, { recursive: true });
+    const refImagePath = await ctx.api.downloadRefImage(
+      itemId,
+      path.join(workDir, `ref_item_${itemId}`),
+    );
+
+    const template = loadPromptTemplate(ctx.config.configDir);
+    const basePrompt = renderGeminiPrompt(template, {
+      productTitle: itemCtx.product_title,
+      platform: itemCtx.primary_listing?.platform || 'shopee',
+      shopName: itemCtx.primary_listing?.shop_name || 'Toko',
+    });
+
+    const promptFile = path.join(workDir, `gemini_prompt_${job.id}.txt`);
+    const maxAttempts = 2;
+    let lastError: Error | null = null;
+    let activePrompt = basePrompt;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      fs.writeFileSync(promptFile, activePrompt, 'utf8');
+      console.log(
+        `[gemini] Meminta prompt Pro untuk item #${itemId} (attempt ${attempt}/${maxAttempts})...`,
+      );
+      const res = await this.runner({
+        promptFile,
+        imagePaths: [refImagePath],
+        cfg: ctx.config,
+      });
+
+      const envelope = extractJsonObject(res.stdout);
+      if (res.exitCode === 3 || envelope?.error_code === 'AUTH_REQUIRED') {
+        const msg = String(envelope?.error || 'Sesi Gemini Web belum login / kedaluwarsa.');
+        throw new AuthRequiredError(msg);
+      }
+      if (res.exitCode !== 0 || envelope?.ok !== true) {
+        const detail = String(
+          envelope?.error || res.stderr.trim() || res.stdout.trim() || `exit ${res.exitCode}`,
+        );
+        throw new Error(`gemini_webapi gagal (exit ${res.exitCode}): ${detail}`);
+      }
+
+      const responseText = String(envelope.text || '');
+      try {
+        const parsed = parseAndValidateGeminiJson(responseText);
+        console.log(
+          `[gemini] Prompt OK (model=${String(envelope.model_used || 'default')}, scenes=${parsed.scenes.length})`,
+        );
+        return {
+          job_id: job.id,
+          success: true,
+          gemini_chat_url: String(envelope.url || 'https://gemini.google.com/app'),
+          caption_tiktok: parsed.caption_tiktok,
+          hashtags_tiktok: parsed.hashtags_tiktok,
+          caption_shopee: parsed.caption_shopee,
+          hashtags_shopee: parsed.hashtags_shopee,
+          scenes: parsed.scenes,
+        };
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err));
+        if (attempt < maxAttempts) {
+          console.warn(
+            `[gemini] JSON tidak valid (${lastError.message}). Meminta perbaikan otomatis...`,
+          );
+          activePrompt = `${basePrompt}\n\nPERINGATAN: Balasan sebelumnya bukan JSON valid (${lastError.message}). Balas HANYA objek JSON murni sesuai format di atas tanpa teks tambahan.`;
+        }
+      }
+    }
+
+    throw lastError ?? new Error('Gagal mem-parse output JSON dari Gemini Web.');
+  }
+}

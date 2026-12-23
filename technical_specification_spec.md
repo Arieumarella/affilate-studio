@@ -12,7 +12,7 @@
 [STB #1: cloudflared] ──► http://127.0.0.1:<PORT> (loopback only; default template 8787, aktif 8788)
                              │
                              ▼
-                  [studio-api v0.1.1 (1 Rust Binary, 4.95 MB)]
+                  [studio-api v0.2.0 (1 Rust Binary, 7.24 MB di release/stb/)]
                   ├── Axum 0.8 HTTP + SSE (keepalive 20s) + 50 MB limit pada /api/worker/complete
                   ├── SQLite WAL (rusqlite 0.32 bundled)
                   ├── Embedded UI (React 18 + Vite 6 + Tailwind v4 via rust-embed)
@@ -21,10 +21,10 @@
                              │ HTTPS + Bearer WORKER_TOKEN (+ opsional CF Service Token)
                              │ (Pull / Heartbeat tiap 4 detik, tetap hidup saat render panjang)
                   [Laptop Istri (Windows) — C:\affiliate-worker]
-                  ├── dist\daemon.js (Node.js LTS, WORKER_MODE=mock|hybrid|live)
-                  ├── Browser Riset/Gemini (headed, isolated chrome_profile, default CHROME_LAUNCH_MODE=cdp via Chrome asli)
-                  │    ├── Riset: TikTok Shop Affiliate / Shopee Affiliate (PENDING capture / F12)
-                  │    └── Prompt & Photo Vision: Gemini Web (PENDING F12)
+                  ├── dist\daemon.js (Node.js LTS, WORKER_MODE=mock|hybrid|pro|live)
+                  ├── shopee-collector v0.3.0 (Chrome harian normal, read-only Auto-Sync ke /api/worker/shopee-import)
+                  ├── gemini-webapi (via uv, scripts/gemini_bridge.py, cookie tanpa F12 via login-gemini.bat)
+                  │    └── Prompt & Photo Vision: Gemini Web Pro (foto asli + JSON scene/caption terpisah)
                   ├── gflow-cli v0.120.0 (via uv, GFLOW_CLI_HOME=C:\affiliate-worker\gflow_home)
                   │    ├── Scene 1: `gflow video i2v` (9:16, veo-lite, headless/auto)
                   │    └── Scene 2..N: `gflow video extend` (headed, tanpa --ref/--aspect, in-place)
@@ -86,21 +86,25 @@ affilate-studio/
 │   │   └── shopee_affiliate_selectors.json
 │   ├── src/
 │   │   ├── daemon.ts            # loop serial + background heartbeat interval saat render
-│   │   ├── config.ts            # env loader (WORKER_MODE, GFLOW_* vars)
-│   │   ├── api.ts               # heartbeat, claim, candidates, itemContext, downloadRef, complete
+│   │   ├── config.ts            # env loader (WORKER_MODE, GEMINI_*, GFLOW_* vars)
+│   │   ├── api.ts               # heartbeat, claim, candidates, itemContext (+ primary_listing), downloadRef, complete
 │   │   ├── lock.ts              # PID-based worker.lock
 │   │   ├── browser.ts           # launchIsolatedBrowser() (mode cdp Chrome asli + fallback playwright) & disposeBrowser()
 │   │   ├── capture.ts           # Dev tool sementara: rekam klik + JSON XHR (tersanitasi) untuk Milestone 4
 │   │   ├── login_helper.ts      # Pembuka 4 tab login awal (Playwright)
+│   │   ├── login_gemini.ts      # Login Gemini Web tanpa F12 -> config/gemini_cookies.json
 │   │   ├── media.ts             # FFmpeg preview 720p +faststart, thumb, concat (path '/'), cleanup
 │   │   └── adapters/
 │   │       ├── types.ts         # WorkerAdapter + AuthRequiredError
 │   │       ├── mock.ts          # SELESAI
 │   │       ├── google_flow.ts   # SELESAI & LIVE-VERIFIED (wrapper gflow-cli)
-│   │       ├── tiktok_affiliate.ts  # PENDING (Milestone 4)
-│   │       ├── shopee_affiliate.ts  # PENDING (Milestone 4)
-│   │       └── gemini_web.ts        # PENDING (Milestone 5b)
+│   │       ├── gemini_web.ts    # SELESAI (wrapper gemini_bridge.py via uv, 5/5 unit test lulus)
+│   │       ├── tiktok_affiliate.ts  # PENDING (Milestone 4b)
+│   │       └── shopee_affiliate.ts  # digantikan shopee-collector/ v0.3.0 Auto-Sync
+│   ├── scripts/
+│   │   └── gemini_bridge.py     # Bridge headless ke HanaokaYuzu/Gemini-API (gemini_webapi)
 │   ├── start-worker.bat         # menjalankan `node dist\daemon.js`
+│   ├── login-gemini.bat         # login Gemini Web tanpa F12 -> config\gemini_cookies.json
 │   ├── login-gflow.bat          # login Google Flow via `gflow auth login --browser chrome`
 │   ├── login-sekali.bat         # login browser terisolasi (TikTok/Shopee/Gemini)
 │   ├── capture-sekali.bat       # dev tool sementara: jalankan `node dist\capture.js`
@@ -158,8 +162,9 @@ PRAGMA busy_timeout = 5000;
 Hasil verifikasi *live* pada akun `flow.google.com`:
 - **Mode worker:**
   - `WORKER_MODE=mock` — seluruh alur tanpa browser/kredit.
-  - `WORKER_MODE=hybrid` — riset & prompt Gemini mock + **render Google Flow asli via `gflow-cli`** (aktif saat ini).
-  - `WORKER_MODE=live` — penuh (akan diaktifkan setelah Milestone 4 & 5b selesai).
+  - `WORKER_MODE=hybrid` — riset & prompt Gemini mock + **render Google Flow asli via `gflow-cli`**.
+  - `WORKER_MODE=pro` — riset mock (Shopee disuplai Auto-Sync ekstensi) + **Gemini Web Pro asli (`gemini-webapi`)** + **Google Flow asli (`gflow-cli`)**.
+  - `WORKER_MODE=live` — penuh (akan diaktifkan setelah Milestone 4b selesai).
 - **Env konfigurasi (`worker.env`):**
   - `GFLOW_BIN=gflow`
   - `GFLOW_CLI_HOME=C:\affiliate-worker\gflow_home`
@@ -179,7 +184,18 @@ Hasil verifikasi *live* pada akun `flow.google.com`:
   - **Guard biaya:** selain kasus aman di atas, `charged === "maybe"` / `next_action === "reconcile"` berhenti dengan `[NO_RETRY]` + detail error mentah.
   - **Auth mapping:** `exit_code === 3` atau `next_action === "reauth"` (`exit_code === 2`) → `AuthRequiredError` (`PAUSED_AUTH`).
 
-## 6. Kontrak API Utama (`studio-api`)
+## 6. Integrasi Gemini Web Pro via `gemini-webapi` (`worker-windows/src/adapters/gemini_web.ts`)
+Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak bergantung pada selector DOM F12 dan mendapatkan kualitas output penuh (model Pro eksplisit, upload foto asli resolusi penuh, JSON mentah):
+- **Login tanpa F12 (`login-gemini.bat`):** `src/login_gemini.ts` membuka Chrome terisolasi ke `https://gemini.google.com/app`, menunggu user login lalu menekan `ENTER`, dan mengekspor `__Secure-1PSID` & `__Secure-1PSIDTS` dari domain `gemini.google.com` / `google.com` ke `config/gemini_cookies.json` (gitignored, dikecualikan dari ZIP).
+- **Env konfigurasi (`worker.env`):**
+  - `GEMINI_BRIDGE_BIN=uv` (atau path Python langsung jika `gemini-webapi` terpasang global)
+  - `GEMINI_MODEL=gemini-2.5-pro` (fallback 1× ke default jika nama model tidak dikenali versi `gemini-webapi`)
+  - `GEMINI_COOKIES_FILE=C:\affiliate-worker\config\gemini_cookies.json`
+  - `GEMINI_TIMEOUT_MS=180000`
+- **Alur `gemini_bridge.py`:** baca cookie + prompt UTF-8 + file gambar asli (`GET /api/worker/media/{id}?kind=ref`) → `GeminiClient.generate_content` → simpan otomatis rotasi `__Secure-1PSIDTS` → tutup client (`finally: await client.close()`) → emit 1 baris JSON (`ok`, `text`, `model_used`, `url`) tanpa pernah mencetak cookie.
+- **Validasi & Retry:** `parseAndValidateGeminiJson` menerima JSON murni atau *markdown fenced*, memaksa `scene 1 = generate` & `scene 2..N = extend`, mewajibkan `caption_tiktok` & `caption_shopee` terpisah, melakukan `1×` retry perbaikan JSON otomatis, dan memetakan `exit_code === 3` / `AUTH_REQUIRED` → `AuthRequiredError` (`PAUSED_AUTH`).
+
+## 7. Kontrak API Utama (`studio-api`)
 - Autentikasi terpisah: Admin (`Bearer ADMIN_TOKEN`) vs Worker (`Bearer WORKER_TOKEN` + opsional `CF-Access-Client-Id` & `CF-Access-Client-Secret`).
 - `GET /api/health` — publik, cek hidup.
 - `GET /api/events` — Admin, SSE stream (`keepalive` 20 detik).
@@ -197,7 +213,7 @@ Hasil verifikasi *live* pada akun `flow.google.com`:
 - `GET /api/worker/media/{id}?kind=ref` — Worker, unduh foto referensi asli terpilih sebelum render `gflow video i2v`.
 - `POST /api/worker/complete` — Worker (`DefaultBodyLimit` **`50 MB`**), unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.
 
-## 7. Target Build & Deployment
-- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `cargo zigbuild --release --target aarch64-unknown-linux-musl` (`4.95 MB`, `v0.1.1`). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
-- **Laptop Istri (ZIP):** `powershell -ExecutionPolicy Bypass -File deploy\pack-worker-zip.ps1` → `dist-packages\affiliate-worker-windows.zip` (`24.6 KB`, berisi `package.json`, `package-lock.json`, `dist/`, `config/` tanpa `worker.env`, `start-worker.bat`, `login-gflow.bat`, `login-sekali.bat`). Di laptop istri: `npm ci --omit=dev` + `uv tool install gflow-cli` + `login-gflow.bat` sekali + `start-worker.bat` harian.
-- **GitHub:** `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, Release `v0.1.0` & `v0.1.1`).
+## 8. Target Build & Deployment
+- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.24 MB`, `v0.2.0`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
+- **Laptop Istri (ZIP):** `powershell -ExecutionPolicy Bypass -File deploy\pack-worker-zip.ps1` → `dist-packages\affiliate-worker-windows.zip` (berisi `package.json`, `package-lock.json`, `dist/`, `scripts/` tanpa `.pyc`, `config/` tanpa `worker.env`/`.env`/`gemini_cookies.json`, `start-worker.bat`, `login-gemini.bat`, `login-gflow.bat`, `login-sekali.bat`). Di laptop istri: `npm ci --omit=dev` + `uv tool install gflow-cli` + `login-gflow.bat` sekali + `login-gemini.bat` sekali + `start-worker.bat` harian.
+- **GitHub:** `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, tag `v0.1.0`, `v0.1.1`, `v0.2.0`).

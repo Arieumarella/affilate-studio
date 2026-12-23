@@ -18,10 +18,10 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 4. **[SEBAGIAN SELESAI — Shopee collector beres]**
    - **4a. Shopee Affiliate ID (`shopee-collector/` v0.3.0) — [SELESAI & AUTO-SYNC]:** Ekstensi Chrome MV3 *read-only* di Chrome harian normal membaca `/api/v3/offer/product/list` & `/api/v3/offer/product` (tanpa CDP/Playwright/CAPTCHA), deduplikasi per `item_id`, filter keyword (otomatis abaikan beranda saat Auto-Sync), background debounce `2.5s` lewat `background.js` ke `POST /api/worker/shopee-import` (STB otomatis buat keyword, catat snapshot, skor, unduh foto asli CDN `down-id.img.susercontent.com`, cegah duplikat job 24 jam, dan antrekan `gemini_prompt` → `gflow-cli` → Meja QC).
    - **4b. TikTok Affiliate ID (`tiktok_affiliate.ts`) — [PENDING]:** menunggu giliran setelah user siap capture.
-5. **[SEBAGIAN SELESAI]**
+5. **[SELESAI — 5a live, 5b siap uji live]**
    - **5a. Google Flow (`google_flow.ts` via `gflow-cli`) — [SELESAI & LIVE-VERIFIED]** — *jangan diganti dengan Playwright selector*.
-   - **5b. Gemini Web (`gemini_web.ts`) — [PENDING]** (setelah user kirim selector F12 untuk `config/gemini_selectors.json`).
-6. **[SELESAI & DEPLOYED]** Packaging (`deploy/build-stb-arm64.ps1`, `deploy/pack-worker-zip.ps1`, template `systemd`, Cloudflare ingress). STB #1 sudah menjalankan **`v0.1.1`** (`SHA256: 7B48FFFF3965243B7F63756A6F6E28919991A387B33DD1D3899F164D5265944C`), worker Windows terhubung `IDLE_STANDBY`/`Live` dalam mode `WORKER_MODE=hybrid`.
+   - **5b. Gemini Web Pro (`gemini_web.ts` + `scripts/gemini_bridge.py` + `login-gemini.bat` via `HanaokaYuzu/Gemini-API` / `gemini-webapi`) — [SELESAI, MENUNGGU UJI LOGIN LIVE]:** nol selector F12 dan nol copy-paste cookie F12 manual; `login-gemini.bat` menyimpan `__Secure-1PSID`/`__Secure-1PSIDTS` ke `config/gemini_cookies.json` (masuk `.gitignore` & dikecualikan dari ZIP), aktif lewat `WORKER_MODE=pro` (`5/5` unit test lulus).
+6. **[SELESAI]** Packaging (`deploy/build-stb-arm64.ps1` menulis binary ARM64 `v0.2.0` `7.24 MB` + `.sha256` langsung ke `release/stb/` untuk update via `git pull`, `deploy/pack-worker-zip.ps1` menyertakan `scripts/` & `login-gemini.bat` tanpa secret/`.pyc`, template `systemd`, Cloudflare ingress).
 
 ## 2. Aturan Keamanan & Arsitektur (Ketat)
 - **Server Rust (`studio-api`) wajib bind ke `127.0.0.1:<PORT>`**, dilarang bind ke `0.0.0.0` (`config.rs` menolak startup bila `HOST != 127.0.0.1`). Port default template adalah `8787`, STB aktif saat ini memakai port kosong yang tidak bentrok (`8788`).
@@ -37,7 +37,13 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 - **Jangan meng-commit folder `gflow-cli/`** (repo pihak ketiga bersarang, sudah masuk `.gitignore`) atau arsip kerja lokal di `dist-packages/`. Binary siap pakai STB ARM64 **`release/stb/studio-api-aarch64-linux-musl`** (+ `.sha256`) **di-commit langsung ke `main`** agar STB cukup `git pull` tanpa publish GitHub Release manual.
 
 ## 3. Aturan Kode `worker-windows` (Khusus Laptop Istri)
-- Semua selector DOM untuk **TikTok Affiliate**, **Shopee Affiliate**, dan **Gemini Web** **wajib** disimpan di file JSON di dalam `config/`. Dilarang hardcode CSS selector/XPath di file `.ts`.
+- Semua selector DOM untuk **TikTok Affiliate** **wajib** disimpan di file JSON di dalam `config/`. Dilarang hardcode CSS selector/XPath di file `.ts`. (**Shopee** sudah memakai ekstensi `shopee-collector/` v0.3.0; **Gemini Web** memakai `gemini-webapi` via `scripts/gemini_bridge.py` tanpa F12 selector.)
+- **Gemini Web Pro (`gemini_web.ts` + `scripts/gemini_bridge.py`):**
+  - Dijalankan lewat `uv run --no-project --with gemini-webapi python scripts/gemini_bridge.py` (`GEMINI_BRIDGE_BIN`, default `uv`).
+  - **Dilarang mencetak/log/commit** nilai `__Secure-1PSID` / `__Secure-1PSIDTS` atau file `gemini_cookies.json`.
+  - Cookie dirotasi otomatis oleh `gemini_bridge.py` saat Gemini Web memperbarui `__Secure-1PSIDTS`.
+  - `exit_code === 3` atau `error_code === "AUTH_REQUIRED"` wajib dipetakan ke `AuthRequiredError` (`PAUSED_AUTH`).
+  - Wajib validasi JSON ketat (`scenes` tidak kosong, scene 1=`generate`, 2..N=`extend`, `caption_tiktok` & `caption_shopee` terpisah) dengan maks `1×` retry perbaikan JSON otomatis.
 - **Google Flow menggunakan `gflow-cli` (`worker-windows/src/adapters/google_flow.ts`)**, bukan selector Playwright (`flow_selectors.json` tidak dipakai untuk render; dibiarkan hanya sebagai referensi lama).
   - Wajib selalu pakai `GFLOW_CLI_EXIT_CODES=2`, `GFLOW_CLI_HOME` terisolasi, dan profil dari `GFLOW_PROFILE` *(catatan: `gflow auth login --browser chrome` menamai folder profil otomatis dari akun Google, mis. `profile_<nama>`, bukan selalu `profile_default`)*.
   - **`video extend` di `flow.google.com`:** **jangan kirim `--ref`** (picu `ReferenceNotFoundError` di media picker), **jangan kirim `--aspect`** (mengikuti klip sumber), dan **wajib default `--browser-visibility headed`** (`GFLOW_EXTEND_VISIBILITY=headed`) untuk mencegah timeout headless `charged=maybe`.
@@ -50,7 +56,7 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 - Gunakan `worker.lock` (`src/lock.ts`) untuk mencegah bentrok profil Chromium.
 - Pertahankan **background heartbeat timer** di `daemon.ts` selama job panjang berjalan agar status dashboard tetap `RUNNING`/`Live` dan perintah `STOP_NOW`/`STOP_GRACEFUL` tetap diterima.
 - `worker-windows/package.json` wajib menaruh `playwright` dan `dotenv` di `dependencies`, dan hasil `tsc` masuk ke `dist/` sehingga `start-worker.bat` cukup menjalankan `node dist\daemon.js`.
-- **Saat update worker di laptop istri**, cukup timpa folder **`C:\affiliate-worker\dist\`** saja (jangan timpa `config\worker.env`, `gflow_home\`, `chrome_profile\`, atau `node_modules\`).
+- **Saat update worker di laptop istri**, cukup timpa folder **`C:\affiliate-worker\dist\`**, **`scripts\`**, dan file **`login-gemini.bat`** (jangan timpa `config\worker.env`, `config\gemini_cookies.json`, `gflow_home\`, `chrome_profile\`, atau `node_modules\`).
 
 ## 4. Aturan SQLite, Skoring & Pengujian Rust (`cargo test`)
 - Aktifkan `PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;` dan `busy_timeout = 5000`.
@@ -72,4 +78,4 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 - FFmpeg dan Node.js v24 tersedia di laptop dev; Python sistem laptop dev adalah 3.10.6 (di laptop worker istri, `gflow-cli` diinstal via `uv` yang otomatis mengunduh Python 3.11+).
 
 ## 6. `.gitignore` Wajib
-Kecualikan: `.env`, `worker.env`, `*.db`, `*.db-wal`, `*.db-shm`, `target/`, `node_modules/`, `dist/`, `dist-packages/`, `*.tsbuildinfo`, `chrome_profile/`, `gflow_home/`, `raw_videos/`, `debug_artifacts/`, `worker.lock`, `gflow-cli/`.
+Kecualikan: `.env`, `worker.env`, `gemini_cookies.json`, `*.db`, `*.db-wal`, `*.db-shm`, `target/`, `node_modules/`, `dist/`, `dist-packages/`, `*.tsbuildinfo`, `chrome_profile/`, `gflow_home/`, `raw_videos/`, `debug_artifacts/`, `worker.lock`, `gflow-cli/`, `__pycache__/`, `*.pyc`.

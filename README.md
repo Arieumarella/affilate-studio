@@ -12,12 +12,12 @@ Internal single-user web app to automate short vertical (9:16) affiliate video w
 | **4a** | **Shopee Affiliate ID** (`shopee-collector/` MV3 v0.3.0 — Auto-Sync background, keyword filter, dedup `item_id`, 6 foto CDN, auto-import STB) | **Done & verified** on 97 real items (0 CAPTCHA) |
 | **4b** | `tiktok_affiliate.ts` (TikTok Shop Affiliate ID research adapter) | **Pending** (waiting capture / F12 selectors) |
 | **5a** | **Google Flow render** via **`gflow-cli`** (`worker-windows/src/adapters/google_flow.ts`) | **Done & live-verified** (`i2v` + `extend` `headed` + auto-retry) |
-| **5b** | `gemini_web.ts` (real photo vision + JSON scene/caption prompt) | **Pending** (waiting F12 selectors) |
-| **6** | Packaging (`deploy/build-stb-arm64.ps1`, `deploy/pack-worker-zip.ps1`, `systemd`) | **Done & deployed** (STB `v0.1.1`, Worker ZIP `24.6 KB`) |
+| **5b** | **Gemini Web Pro** via **`gemini-webapi`** (`worker-windows/src/adapters/gemini_web.ts`, `scripts/gemini_bridge.py`, `login-gemini.bat`, `WORKER_MODE=pro`, tanpa F12 manual) | **Done** (`5/5` unit tests passed, pending login live di laptop istri) |
+| **6** | Packaging (`deploy/build-stb-arm64.ps1` → `release/stb/` via `git pull`, `deploy/pack-worker-zip.ps1`, `systemd`) | **Done** (binary ARM64 `v0.2.0` `7.24 MB` di `release/stb/`, Worker ZIP bersih) |
 
 ## Architecture (3 Devices)
-- **STB #1 (ARM64):** Single static Rust binary `studio-api` (`4.95 MB`, Axum + SQLite WAL + embedded UI) bound to loopback (`127.0.0.1:<PORT>`, deployed on `8788`, template default `8787`) behind Cloudflare Tunnel (`cloudflared`). Currently running **`v0.1.1`**.
-- **Windows Worker Laptop (`C:\affiliate-worker`):** `worker-windows/` (`node dist\daemon.js`), **`gflow-cli` v0.120.0** (via `uv`), FFmpeg preview encoder, isolated profiles (`chrome_profile` & `gflow_home`). Currently live in **`WORKER_MODE=hybrid`** (mock riset/Gemini + **real Google Flow**).
+- **STB #1 (ARM64):** Single static Rust binary `studio-api` (`7.24 MB` at `v0.2.0` in `release/stb/`, Axum + SQLite WAL + embedded UI) bound to loopback (`127.0.0.1:<PORT>`, deployed on `8788`, template default `8787`) behind Cloudflare Tunnel (`cloudflared`). Update via `git pull` (no manual GitHub Release upload).
+- **Windows Worker Laptop (`C:\affiliate-worker`):** `worker-windows/` (`node dist\daemon.js`), **`gemini-webapi`** via `uv` (`scripts/gemini_bridge.py`, zero-F12 login `login-gemini.bat`), **`gflow-cli` v0.120.0** (via `uv`), FFmpeg preview encoder, isolated profiles (`chrome_profile` & `gflow_home`). Supports **`WORKER_MODE=hybrid`** (mock riset/Gemini + real Flow) and **`WORKER_MODE=pro`** (mock riset / Shopee Auto-Sync + **real Gemini Web Pro** + **real Google Flow**).
 - **Phone / Browser:** Responsive dashboard & Meja QC (`Approve` / `Regen` / `Reject`).
 
 ## Docs in This Repo
@@ -26,11 +26,10 @@ Internal single-user web app to automate short vertical (9:16) affiliate video w
 - [`agent_rules_guidelines_agents.md`](agent_rules_guidelines_agents.md) — strict rules, dev-machine notes, milestone handoff status for AI coding agents.
 - [`deploy/README.md`](deploy/README.md) — STB ARM64 build, `systemd`, Cloudflare Tunnel, and Windows worker setup.
 
-## Next Steps (for OpenCode)
-1. **Milestone 4:** Implement `worker-windows/src/adapters/tiktok_affiliate.ts` & `shopee_affiliate.ts` once user supplies F12 selectors into `worker-windows/config/tiktok_affiliate_selectors.json` & `shopee_affiliate_selectors.json`.
-2. **Milestone 5b:** Implement `worker-windows/src/adapters/gemini_web.ts` once user supplies F12 selectors into `worker-windows/config/gemini_selectors.json`. *(Do NOT rewrite Google Flow — `google_flow.ts` via `gflow-cli` is already live-verified!)*
-3. Wire `WORKER_MODE=live` in `worker-windows/src/daemon.ts` and update `C:\affiliate-worker\config\worker.env`.
-4. Optional: connect Hermes cronjob `6b6fd65052fe` / `CuanMania_bot` to `POST /api/keywords` (`ADMIN_TOKEN`), and enable Cloudflare Access (Email OTP for dashboard, Service Token for `/api/worker/*`).
+## Next Steps
+1. **Live test Milestone 5b di laptop istri:** ekstrak update worker (`dist\`, `scripts\`, `login-gemini.bat`), set `WORKER_MODE=pro` di `config\worker.env`, jalankan `login-gemini.bat` sekali (tanpa F12), lalu jalankan `start-worker.bat`.
+2. **Milestone 4b:** Implement `worker-windows/src/adapters/tiktok_affiliate.ts` once ready to capture TikTok Affiliate Center ID. *(Shopee Affiliate ID is already solved via `shopee-collector/` v0.3.0 Auto-Sync!)*
+3. **Optional:** enhance `studio-api/src/scoring.rs` to weight nominal commission, wire Hermes cronjob `6b6fd65052fe` / `CuanMania_bot` to `POST /api/keywords` (`ADMIN_TOKEN`), and enable Cloudflare Access (Email OTP for dashboard, Service Token for `/api/worker/*`).
 
 ## Monorepo Layout
 - `studio-api/` — Rust backend, SQLite WAL migrations, scoring & auto-pick, embedded UI.

@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/daemon.js",
     "login": "node dist/login_helper.js",
+    "login:gemini": "node dist/login_gemini.js",
     "capture": "node dist/capture.js"
   },
   "dependencies": {

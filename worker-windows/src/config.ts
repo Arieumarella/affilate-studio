@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import dotenv from 'dotenv';
 
-export type WorkerMode = 'mock' | 'hybrid' | 'live';
+export type WorkerMode = 'mock' | 'hybrid' | 'pro' | 'live';
 
 export interface WorkerConfig {
   studioApiUrl: string;
@@ -29,6 +29,11 @@ export interface WorkerConfig {
   gflowBrowserVisibility: 'auto' | 'headed' | 'headless';
   gflowExtendVisibility: 'auto' | 'headed' | 'headless';
   gflowTimeoutMs: number;
+  // gemini-webapi settings (Gemini Web Pro, zero-F12 cookies via login-gemini.bat)
+  geminiBridgeBin: string;
+  geminiModel: string;
+  geminiCookiesFile: string;
+  geminiTimeoutMs: number;
   // Browser launch for research/login. "cdp" = spawn real Chrome ourselves and
   // attach via CDP (Shopee CAPTCHA requires it). "playwright" = launchPersistentContext.
   chromeLaunchMode: 'cdp' | 'playwright';
@@ -66,7 +71,13 @@ export function loadConfig(): WorkerConfig {
 
   const modeRaw = (process.env.WORKER_MODE || 'mock').trim().toLowerCase();
   const workerMode: WorkerMode =
-    modeRaw === 'live' ? 'live' : modeRaw === 'hybrid' ? 'hybrid' : 'mock';
+    modeRaw === 'live'
+      ? 'live'
+      : modeRaw === 'pro'
+        ? 'pro'
+        : modeRaw === 'hybrid'
+          ? 'hybrid'
+          : 'mock';
 
   const heartbeatIntervalMs = Math.max(
     1000,
@@ -95,6 +106,11 @@ export function loadConfig(): WorkerConfig {
   const gflowTimeoutMs = Math.max(
     60_000,
     Number.parseInt(process.env.GFLOW_TIMEOUT_MS || '600000', 10) || 600_000,
+  );
+
+  const geminiTimeoutMs = Math.max(
+    30_000,
+    Number.parseInt(process.env.GEMINI_TIMEOUT_MS || '180000', 10) || 180_000,
   );
 
   return {
@@ -130,6 +146,12 @@ export function loadConfig(): WorkerConfig {
     gflowBrowserVisibility,
     gflowExtendVisibility,
     gflowTimeoutMs,
+    geminiBridgeBin: (process.env.GEMINI_BRIDGE_BIN || 'uv').trim(),
+    geminiModel: (process.env.GEMINI_MODEL || 'gemini-2.5-pro').trim(),
+    geminiCookiesFile:
+      (process.env.GEMINI_COOKIES_FILE || '').trim() ||
+      path.join(configDir, 'gemini_cookies.json'),
+    geminiTimeoutMs,
     chromeLaunchMode:
       (process.env.CHROME_LAUNCH_MODE || 'cdp').trim().toLowerCase() === 'playwright'
         ? 'playwright'

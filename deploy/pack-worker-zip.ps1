@@ -27,7 +27,8 @@ try {
         "package-lock.json",
         "start-worker.bat",
         "login-sekali.bat",
-        "login-gflow.bat"
+        "login-gflow.bat",
+        "login-gemini.bat"
     )
     foreach ($file in $RequiredFiles) {
         $src = Join-Path $WorkerDir $file
@@ -37,15 +38,25 @@ try {
         Copy-Item -Force $src (Join-Path $StageDir $file)
     }
 
-    # Salin dist/
+    # Salin dist/ dan scripts/
     Copy-Item -Recurse -Force (Join-Path $WorkerDir "dist") (Join-Path $StageDir "dist")
+    $ScriptsSrc = Join-Path $WorkerDir "scripts"
+    if (Test-Path $ScriptsSrc) {
+        $ScriptsDst = Join-Path $StageDir "scripts"
+        New-Item -ItemType Directory -Force -Path $ScriptsDst | Out-Null
+        Get-ChildItem -Path $ScriptsSrc -File | Where-Object {
+            $_.Extension -ne ".pyc"
+        } | ForEach-Object {
+            Copy-Item -Force $_.FullName (Join-Path $ScriptsDst $_.Name)
+        }
+    }
 
-    # Salin config/ TANPA worker.env (agar secret tidak pernah ikut masuk ZIP)
+    # Salin config/ TANPA worker.env, .env, dan gemini_cookies.json (agar secret tidak pernah ikut masuk ZIP)
     $ConfigSrc = Join-Path $WorkerDir "config"
     $ConfigDst = Join-Path $StageDir "config"
     New-Item -ItemType Directory -Force -Path $ConfigDst | Out-Null
     Get-ChildItem -Path $ConfigSrc -File | Where-Object {
-        $_.Name -ne "worker.env" -and $_.Name -ne ".env"
+        $_.Name -ne "worker.env" -and $_.Name -ne ".env" -and $_.Name -ne "gemini_cookies.json"
     } | ForEach-Object {
         Copy-Item -Force $_.FullName (Join-Path $ConfigDst $_.Name)
     }

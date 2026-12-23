@@ -93,6 +93,10 @@ export interface ItemContextResponse {
   product_title: string;
   status: string;
   flow_project_url: string | null;
+  primary_listing: {
+    platform: string;
+    shop_name: string | null;
+  } | null;
   selected_image: {
     id: number;
     slide_no: number;

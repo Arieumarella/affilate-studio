@@ -1,8 +1,9 @@
 import { StudioApiClient, type ClaimedJob, type WorkerStatusState } from './api';
-import { loadConfig } from './config';
+import { loadConfig, type WorkerMode } from './config';
 import { acquireWorkerLock } from './lock';
 import { cleanupOldRawVideos } from './media';
 import { MockAdapter } from './adapters/mock';
+import { GeminiWebApiAdapter } from './adapters/gemini_web';
 import { GoogleFlowCliAdapter } from './adapters/google_flow';
 import { AuthRequiredError, type WorkerAdapter } from './adapters/types';
 
@@ -10,11 +11,22 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function createAdapter(mode: 'mock' | 'hybrid' | 'live'): WorkerAdapter {
+function createAdapter(mode: WorkerMode): WorkerAdapter {
   if (mode === 'live') {
     throw new Error(
-      'WORKER_MODE=live belum aktif — adapter Playwright TikTok/Shopee/Gemini masih menunggu selector F12 (Milestone 4 & 5). Gunakan WORKER_MODE=hybrid untuk memakai Google Flow asli via gflow-cli sekarang.',
+      'WORKER_MODE=live belum aktif — adapter riset TikTok/Shopee Playwright masih menunggu selector F12 (Milestone 4b). Gunakan WORKER_MODE=pro (Gemini Web Pro + gflow-cli) atau WORKER_MODE=hybrid (gflow-cli saja) sekarang.',
     );
+  }
+  if (mode === 'pro') {
+    const mock = new MockAdapter();
+    const gemini = new GeminiWebApiAdapter();
+    const gflow = new GoogleFlowCliAdapter();
+    return {
+      name: 'pro (mock riset + gemini-webapi + gflow-cli)',
+      handleResearch: (job, ctx) => mock.handleResearch(job, ctx),
+      handleGeminiPrompt: (job, ctx) => gemini.handleGeminiPrompt(job, ctx),
+      handleFlowRender: (job, ctx) => gflow.handleFlowRender(job, ctx),
+    };
   }
   if (mode === 'hybrid') {
     const mock = new MockAdapter();
