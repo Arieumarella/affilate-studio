@@ -25,6 +25,8 @@ def is_auth_error(exc: Exception) -> bool:
         "auth" in name
         or "cookie" in name
         or "unauthorized" in msg
+        or "401" in msg
+        or "403" in msg
         or "1psid" in msg
         or "expired" in msg
         or "login" in msg
@@ -87,7 +89,23 @@ async def run_bridge(args: argparse.Namespace) -> None:
 
     client = GeminiClient(psid, psidts)
     try:
-        await client.init(timeout=60, auto_close=False, auto_refresh=True)
+        # Guard against upstream gemini_webapi self-lock deadlock on HTTP 401 inside _fetch_user_status.
+        await asyncio.wait_for(
+            client.init(timeout=30, auto_close=False, auto_refresh=True),
+            timeout=35,
+        )
+    except asyncio.TimeoutError:
+        emit(
+            {
+                "ok": False,
+                "error_code": "AUTH_REQUIRED",
+                "error": (
+                    "Init Gemini Web timeout (biasanya karena HTTP 401 / cookie kedaluwarsa atau "
+                    "__Secure-1PSIDTS kosong). Jalankan ulang login-gemini.bat dan kirim 1 pesan singkat di Gemini sebelum tekan ENTER."
+                ),
+            },
+            exit_code=3,
+        )
     except Exception as exc:  # noqa: BLE001
         code = "AUTH_REQUIRED" if is_auth_error(exc) else "INIT_ERROR"
         emit(

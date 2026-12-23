@@ -33,12 +33,22 @@ async function main(): Promise<void> {
     rl.close();
 
     const cookies = await ctx.cookies(['https://gemini.google.com', 'https://google.com']);
-    const psid = cookies.find((c) => c.name === '__Secure-1PSID')?.value || '';
-    const psidts = cookies.find((c) => c.name === '__Secure-1PSIDTS')?.value || '';
+    const pickCookie = (name: string): string => {
+      const matches = cookies.filter((c) => c.name === name && c.value);
+      const googleDomain = matches.find((c) => c.domain.endsWith('.google.com'));
+      return (googleDomain ?? matches[0])?.value || '';
+    };
+    const psid = pickCookie('__Secure-1PSID');
+    const psidts = pickCookie('__Secure-1PSIDTS');
 
     if (!psid) {
       throw new Error(
         'Cookie __Secure-1PSID belum ditemukan. Pastikan sudah login ke gemini.google.com sebelum menekan ENTER.',
+      );
+    }
+    if (!psidts) {
+      console.warn(
+        '[login-gemini] PERINGATAN: __Secure-1PSIDTS kosong! Kirim 1 chat singkat di Gemini Web dulu lalu jalankan ulang login-gemini.bat bila muncul 401.',
       );
     }
 
@@ -56,7 +66,9 @@ async function main(): Promise<void> {
       ),
       'utf8',
     );
-    console.log(`[login-gemini] Sesi berhasil disimpan ke ${cfg.geminiCookiesFile}`);
+    console.log(
+      `[login-gemini] Sesi berhasil disimpan ke ${cfg.geminiCookiesFile} (1PSID len=${psid.length}, 1PSIDTS len=${psidts.length})`,
+    );
     console.log('[login-gemini] (Tanpa F12 manual. Jangan bagikan/commit file cookie ini.)');
   } finally {
     await ctx.close().catch(() => undefined);
