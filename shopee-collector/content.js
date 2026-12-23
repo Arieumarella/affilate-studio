@@ -1,63 +1,41 @@
 (() => {
   const MSG_SOURCE = 'as-shopee-collector';
-  const STORAGE_KEY = 'as_shopee_captures_v1';
+  const PRODUCTS_KEY = 'as_shopee_products_v2';
   const STATUS_KEY = 'as_shopee_last_hook';
-  const MAX_ENTRIES = 80;
-  const MAX_TOTAL_BYTES = 7 * 1024 * 1024;
+  const MAX_PRODUCTS = 500;
+  const parser = globalThis.ShopeeCollectorParser;
 
   chrome.storage.local.set({ [STATUS_KEY]: new Date().toISOString() }).catch(() => {});
 
-  function hashString(str) {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return (h >>> 0).toString(16);
-  }
-
-  function endpointKey(rawUrl) {
-    try {
-      const u = new URL(rawUrl);
-      return `${u.host}${u.pathname}`;
-    } catch {
-      return rawUrl.split('?')[0];
-    }
-  }
-
   let writeQueue = Promise.resolve();
 
-  function saveCapture(payload) {
+  function ingestPayload(payload) {
+    if (!parser) return;
+    const records = parser.parseShopeePayload(payload);
+    if (records.length === 0) return;
+
     writeQueue = writeQueue
       .then(async () => {
-        const serializedBody = JSON.stringify(payload.body);
-        const fingerprint = `${endpointKey(payload.url)}:${hashString(serializedBody)}`;
-        const stored = await chrome.storage.local.get(STORAGE_KEY);
-        const entries = Array.isArray(stored[STORAGE_KEY]) ? stored[STORAGE_KEY] : [];
+        const stored = await chrome.storage.local.get(PRODUCTS_KEY);
+        const map =
+          stored[PRODUCTS_KEY] && typeof stored[PRODUCTS_KEY] === 'object'
+            ? stored[PRODUCTS_KEY]
+            : {};
 
-        if (entries.some((e) => e.fingerprint === fingerprint)) {
-          return;
+        for (const rec of records) {
+          map[rec.item_id] = parser.mergeProduct(map[rec.item_id], rec);
         }
 
-        const entry = {
-          fingerprint,
-          endpoint: endpointKey(payload.url),
-          url: payload.url,
-          method: payload.method,
-          status: payload.status,
-          captured_at: payload.captured_at,
-          size_bytes: serializedBody.length,
-          body: payload.body,
-        };
-
-        const next = [...entries, entry].slice(-MAX_ENTRIES);
-        let total = next.reduce((acc, e) => acc + (e.size_bytes || 0), 0);
-        while (total > MAX_TOTAL_BYTES && next.length > 1) {
-          const dropped = next.shift();
-          total -= dropped?.size_bytes || 0;
+        // Trim oldest entries only if exceeding MAX_PRODUCTS.
+        const keys = Object.keys(map);
+        if (keys.length > MAX_PRODUCTS) {
+          keys
+            .sort((a, b) => (map[a].captured_at || '').localeCompare(map[b].captured_at || ''))
+            .slice(0, keys.length - MAX_PRODUCTS)
+            .forEach((k) => delete map[k]);
         }
 
-        await chrome.storage.local.set({ [STORAGE_KEY]: next });
+        await chrome.storage.local.set({ [PRODUCTS_KEY]: map });
       })
       .catch(() => {});
   }
@@ -66,6 +44,6 @@
     if (ev.source !== window || ev.origin !== location.origin) return;
     const msg = ev.data;
     if (!msg || msg.source !== MSG_SOURCE || !msg.payload) return;
-    saveCapture(msg.payload);
+    ingestPayload(msg.payload);
   });
 })();

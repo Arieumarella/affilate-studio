@@ -15,9 +15,9 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 1. **[SELESAI]** `studio-api/` (Rust Axum `0.8` + SQLite WAL + `scoring.rs` + limit upload `50 MB` + endpoint worker context/ref + `13/13` `cargo test` lulus).
 2. **[SELESAI]** `studio-web/` (React 18 + Vite 6 + Tailwind v4 + embed via `rust-embed`, SPA fallback + JSON `404` untuk `/api/*`).
 3. **[SELESAI]** `worker-windows/` (daemon dengan background heartbeat saat render panjang, `media.ts` FFmpeg normalisasi path Windows, `mock.ts`, `lock.ts`, `browser.ts` dengan mode `cdp` Chrome asli + fallback Playwright, `login_helper.ts`, `start-worker.bat`, `login-sekali.bat`, `login-gflow.bat`, plus alat diagnostik capture sementara `capture.ts` / `capture-sekali.bat` / `tes-chrome-biasa.bat`).
-4. **[IN PROGRESS — fokus Shopee dulu]**
-   - **Shopee Affiliate ID:** `affiliate.shopee.co.id` bebas CAPTCHA di **Chrome harian normal**, tetapi terkena anti-bot CAPTCHA bila dibuka via Playwright/CDP (`capture-sekali.bat`). Open API (`App ID` / `Secret`) belum tersedia. Strategi aktif: **ekstensi Chrome Manifest V3 `shopee-collector/`** (*read-only*, tanpa CDP/Playwright, otomatis deduplikasi lintas halaman/keyword). Tahap 1 (Download JSON capture) sudah siap; Tahap 2 (kirim kandidat + URL foto galeri asli ke `studio-api`) menyusul setelah capture JSON asli dibaca.
-   - **TikTok Affiliate ID:** menunggu giliran setelah Shopee beres.
+4. **[SEBAGIAN SELESAI — Shopee collector beres]**
+   - **4a. Shopee Affiliate ID (`shopee-collector/` v0.2.0) — [SELESAI & TERVERIFIKASI DATA ASLI]:** Ekstensi Chrome MV3 *read-only* di Chrome harian normal membaca `/api/v3/offer/product/list` & `/api/v3/offer/product` (tanpa CDP/Playwright/CAPTCHA), menggabungkan & deduplikasi per `item_id`, menghitung komisi nominal (`harga × komisi%`), menyertakan `long_link` (`affiliate_url`) & hingga 6 URL foto resolusi penuh dari CDN publik `down-id.img.susercontent.com/file/<id>` (terverifikasi `HTTP 200 OK` tanpa cookie), serta tombol 1-klik **Kirim ke Studio** (`POST /api/worker/candidates`). Teruji pada 97 produk asli (55 lolos filter awal).
+   - **4b. TikTok Affiliate ID (`tiktok_affiliate.ts`) — [PENDING]:** menunggu giliran setelah user siap capture.
 5. **[SEBAGIAN SELESAI]**
    - **5a. Google Flow (`google_flow.ts` via `gflow-cli`) — [SELESAI & LIVE-VERIFIED]** — *jangan diganti dengan Playwright selector*.
    - **5b. Gemini Web (`gemini_web.ts`) — [PENDING]** (setelah user kirim selector F12 untuk `config/gemini_selectors.json`).

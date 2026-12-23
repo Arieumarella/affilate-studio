@@ -4,69 +4,28 @@
 
   const MSG_SOURCE = 'as-shopee-collector';
   const MAX_BODY_CHARS = 1500000;
-  const SKIP_URL_PARTS = [
-    '/login',
-    '/passport',
-    'captcha',
-    'verify',
-    'dem.shopee.com',
-    'ubt.tracking',
-    'monitor-report',
-    'df.infra.sz.shopee',
-    'analytics.google',
-    'googletagmanager',
-    'doubleclick',
-    'content.garena.com',
-    'deo.shopeemobile.com',
-    'homepage/setting',
-    'config/website',
-    'user/profile',
-    'user/status',
-    'subcart',
+  const TARGET_PATHS = [
+    '/api/v3/offer/product/list',
+    '/api/v3/offer/product',
   ];
-  const SENSITIVE_PARAMS = new Set([
-    'token',
-    'access_token',
-    'refresh_token',
-    'sign',
-    'signature',
-    'device_id',
-    'csrf',
-    'csrf_token',
-  ]);
 
-  function resolveUrl(rawUrl) {
+  function matchTarget(rawUrl) {
     try {
-      return new URL(String(rawUrl || ''), location.href);
+      const parsed = new URL(String(rawUrl || ''), location.href);
+      if (!parsed.hostname.toLowerCase().includes('affiliate.shopee.co.id')) return null;
+      const hit = TARGET_PATHS.find((p) => parsed.pathname === p);
+      if (!hit) return null;
+      return parsed.toString();
     } catch {
       return null;
     }
   }
 
-  function shouldSkip(rawUrl) {
-    const parsed = resolveUrl(rawUrl);
-    if (!parsed) return true;
-    const lower = parsed.href.toLowerCase();
-    if (!parsed.hostname.toLowerCase().includes('shopee.co.id')) return true;
-    if (/\.(png|jpe?g|webp|gif|svg|ico|woff2?|ttf|css|js|mp4)(\?|$)/.test(lower)) return true;
-    return SKIP_URL_PARTS.some((part) => lower.includes(part));
-  }
-
-  function sanitizeUrl(rawUrl) {
-    const parsed = resolveUrl(rawUrl);
-    if (!parsed) return String(rawUrl || '');
-    for (const k of Array.from(parsed.searchParams.keys())) {
-      if (SENSITIVE_PARAMS.has(k.toLowerCase())) {
-        parsed.searchParams.delete(k);
-      }
-    }
-    return parsed.toString();
-  }
-
-  function emit(url, method, status, rawText) {
-    if (!rawText || rawText.length > MAX_BODY_CHARS) return;
+  function emit(rawUrl, method, status, rawText) {
+    const url = matchTarget(rawUrl);
+    if (!url || !rawText || rawText.length > MAX_BODY_CHARS) return;
     const trimmed = rawText.trimStart();
-    if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return;
+    if (!trimmed.startsWith('{')) return;
     let body;
     try {
       body = JSON.parse(rawText);
@@ -77,7 +36,7 @@
       {
         source: MSG_SOURCE,
         payload: {
-          url: sanitizeUrl(url),
+          url,
           method: String(method || 'GET').toUpperCase(),
           status: Number(status) || 0,
           captured_at: new Date().toISOString(),
@@ -96,7 +55,7 @@
     const method = init.method || (typeof input !== 'string' ? input?.method : 'GET') || 'GET';
 
     const promise = origFetch.apply(this, args);
-    if (!shouldSkip(url)) {
+    if (matchTarget(url)) {
       promise
         .then((resp) => {
           resp
@@ -120,16 +79,11 @@
 
   XMLHttpRequest.prototype.send = function (...args) {
     const meta = this.__asMeta;
-    if (meta && !shouldSkip(meta.url)) {
+    if (meta && matchTarget(meta.url)) {
       this.addEventListener('load', () => {
         try {
           if (this.responseType === 'json' && this.response != null) {
-            emit(
-              this.responseURL || meta.url,
-              meta.method,
-              this.status,
-              JSON.stringify(this.response),
-            );
+            emit(this.responseURL || meta.url, meta.method, this.status, JSON.stringify(this.response));
             return;
           }
           if (this.responseType && this.responseType !== 'text') return;

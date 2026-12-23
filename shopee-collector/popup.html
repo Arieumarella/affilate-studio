@@ -5,7 +5,7 @@
     <title>Shopee Collector</title>
     <style>
       body {
-        width: 320px;
+        width: 350px;
         margin: 0;
         padding: 12px;
         font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -13,7 +13,7 @@
         background: #f8fafc;
       }
       h1 {
-        margin: 0 0 4px;
+        margin: 0 0 2px;
         font-size: 14px;
       }
       .sub {
@@ -21,16 +21,29 @@
         font-size: 11px;
         color: #64748b;
       }
-      .stat {
-        padding: 8px 10px;
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .card {
+        padding: 7px 8px;
         border: 1px solid #e2e8f0;
         border-radius: 8px;
         background: #fff;
-        font-size: 12px;
-        margin-bottom: 10px;
+        text-align: center;
+      }
+      .num {
+        font-size: 15px;
+        font-weight: 700;
+      }
+      .lbl {
+        font-size: 10px;
+        color: #64748b;
       }
       .list {
-        max-height: 180px;
+        max-height: 155px;
         overflow-y: auto;
         border: 1px solid #e2e8f0;
         border-radius: 8px;
@@ -40,64 +53,138 @@
         font-size: 11px;
       }
       .row {
-        display: flex;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 3px 0;
+        padding: 4px 0;
         border-bottom: 1px solid #f1f5f9;
-        word-break: break-all;
       }
       .row:last-child {
         border-bottom: none;
       }
-      .count {
-        font-weight: 700;
-        color: #0f172a;
+      .title {
+        font-weight: 600;
         white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .meta {
+        color: #475569;
+        font-size: 10px;
+      }
+      details {
+        margin-bottom: 10px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #fff;
+        padding: 6px 8px;
+        font-size: 11px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+        color: #334155;
+      }
+      .field {
+        margin-top: 6px;
+      }
+      .field label {
+        display: block;
+        font-size: 10px;
+        color: #64748b;
+        margin-bottom: 2px;
+      }
+      .field input {
+        width: 100%;
+        box-sizing: border-box;
+        padding: 5px 7px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 11px;
       }
       .btns {
         display: flex;
-        gap: 8px;
+        gap: 6px;
       }
       button {
-        flex: 1;
         padding: 8px 10px;
         border-radius: 8px;
         border: 1px solid transparent;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 600;
         cursor: pointer;
       }
       .primary {
+        flex: 2;
         background: #0f172a;
         color: #fff;
       }
-      .primary:disabled {
-        opacity: 0.45;
-        cursor: default;
-      }
       .secondary {
+        flex: 1;
         background: #fff;
         color: #334155;
         border-color: #cbd5e1;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
       }
       .msg {
         margin-top: 8px;
         font-size: 11px;
         color: #047857;
+        word-break: break-word;
+      }
+      .msg.err {
+        color: #b91c1c;
       }
     </style>
   </head>
   <body>
-    <h1>Shopee Collector (Read-Only)</h1>
-    <p class="sub">Rekam JSON halaman Penawaran Produk dari Chrome normal, otomatis deduplikasi.</p>
-    <div id="stat" class="stat">Memuat...</div>
-    <div id="list" class="list">Belum ada data terekam.</div>
-    <div class="btns">
-      <button id="download" class="primary" disabled>Download JSON</button>
-      <button id="clear" class="secondary">Reset</button>
+    <h1>Shopee Collector v0.2</h1>
+    <p class="sub">Read-only, deduplikasi per item_id, lengkap URL foto asli.</p>
+
+    <div class="stats">
+      <div class="card">
+        <div id="totalCount" class="num">0</div>
+        <div class="lbl">Produk Unik</div>
+      </div>
+      <div class="card">
+        <div id="eligibleCount" class="num">0</div>
+        <div class="lbl">Lolos Filter</div>
+      </div>
+      <div class="card">
+        <div id="kwCount" class="num">0</div>
+        <div class="lbl">Keyword</div>
+      </div>
     </div>
+
+    <div id="list" class="list">Buka Penawaran Produk di Chrome normal lalu scroll/cari keyword.</div>
+
+    <details>
+      <summary>Koneksi Affiliate Studio (kirim langsung)</summary>
+      <div class="field">
+        <label for="apiUrl">STUDIO_API_URL</label>
+        <input id="apiUrl" type="text" placeholder="https://studio.domain.example" />
+      </div>
+      <div class="field">
+        <label for="workerToken">WORKER_TOKEN</label>
+        <input id="workerToken" type="password" placeholder="Masukkan WORKER_TOKEN" />
+      </div>
+      <div class="field">
+        <label for="keywordId">Keyword ID di Studio</label>
+        <input id="keywordId" type="number" min="1" placeholder="Contoh: 1" />
+      </div>
+      <div class="field">
+        <button id="saveCfg" class="secondary" style="width:100%">Simpan Koneksi</button>
+      </div>
+    </details>
+
+    <div class="btns">
+      <button id="sendBtn" class="primary" disabled>Kirim ke Studio</button>
+      <button id="downloadBtn" class="secondary" disabled>JSON</button>
+      <button id="clearBtn" class="secondary">Reset</button>
+    </div>
+
     <div id="msg" class="msg"></div>
+    <script src="parser.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>
