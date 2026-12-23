@@ -54,11 +54,15 @@ if (-not (Test-Path $BinarySrc)) {
     throw "Binary hasil build tidak ditemukan di $BinarySrc"
 }
 
+$OutDir = Join-Path $RepoRoot "release\stb"
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $BinaryDest = Join-Path $OutDir "studio-api-aarch64-linux-musl"
 Copy-Item -Force $BinarySrc $BinaryDest
+$Hash = (Get-FileHash $BinaryDest -Algorithm SHA256).Hash.ToLower()
+Set-Content -Path (Join-Path $OutDir "studio-api-aarch64-linux-musl.sha256") -Value "$Hash  studio-api-aarch64-linux-musl" -NoNewline -Encoding ascii
 
 Write-Host "[4/4] Selesai!" -ForegroundColor Green
 Write-Host "  Binary ARM64: $BinaryDest"
 $SizeMb = [Math]::Round((Get-Item $BinaryDest).Length / 1MB, 2)
 Write-Host "  Ukuran: $SizeMb MB"
+Write-Host "  SHA256: $Hash"

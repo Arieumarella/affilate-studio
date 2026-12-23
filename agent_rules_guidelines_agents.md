@@ -34,7 +34,7 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 - **Dilarang mendesain/meng-generate gambar produk pengganti menggunakan AI.** Foto referensi yang dikirim ke Gemini Web & Google Flow (`gflow video i2v`) wajib berasal dari file asli `product_images` (`is_selected = 1`).
 - **Dilarang melewati validasi link & foto.** Jika `product_url` kosong atau foto terpilih belum lolos skor, set status **`RESEARCH_INCOMPLETE`**.
 - **Jangan mengarang harga/diskon** di template prompt Gemini; wajib pisahkan caption & hashtag TikTok vs Shopee.
-- **Jangan meng-commit folder `gflow-cli/`** (repo pihak ketiga bersarang, sudah masuk `.gitignore`) atau binary/ZIP hasil build (`dist-packages/`).
+- **Jangan meng-commit folder `gflow-cli/`** (repo pihak ketiga bersarang, sudah masuk `.gitignore`) atau arsip kerja lokal di `dist-packages/`. Binary siap pakai STB ARM64 **`release/stb/studio-api-aarch64-linux-musl`** (+ `.sha256`) **di-commit langsung ke `main`** agar STB cukup `git pull` tanpa publish GitHub Release manual.
 
 ## 3. Aturan Kode `worker-windows` (Khusus Laptop Istri)
 - Semua selector DOM untuk **TikTok Affiliate**, **Shopee Affiliate**, dan **Gemini Web** **wajib** disimpan di file JSON di dalam `config/`. Dilarang hardcode CSS selector/XPath di file `.ts`.
@@ -67,7 +67,7 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 ## 5. Catatan Lingkungan Laptop Dev (Windows)
 - Host Rust adalah `stable-x86_64-pc-windows-gnu`; C compiler/linker ada di **`C:\w64devkit\w64devkit\bin`** (tambahkan ke `PATH` sesi saat menjalankan `cargo test` / `build-stb-arm64.ps1`).
 - Toolchain cross-compile ARM64 sudah terpasang: **`zig 0.17.1`**, **`cargo-zigbuild 0.25.1`**, target **`aarch64-unknown-linux-musl`**.
-- GitHub CLI (`gh`) **belum** terpasang di laptop dev — Release & upload asset binary ARM64/ZIP dilakukan manual lewat web GitHub UI (tag Git ≠ GitHub Release!).
+- Deploy binary STB **tanpa GitHub Release UI manual**: setelah `deploy\build-stb-arm64.ps1`, binary & checksum langsung ditulis ke `release/stb/` → commit & push ke `main` → STB cukup `git pull` lalu verifikasi `sha256sum -c`.
 - Repo GitHub: `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, tag `v0.1.0` & `v0.1.1`).
 - FFmpeg dan Node.js v24 tersedia di laptop dev; Python sistem laptop dev adalah 3.10.6 (di laptop worker istri, `gflow-cli` diinstal via `uv` yang otomatis mengunduh Python 3.11+).
 

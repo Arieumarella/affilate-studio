@@ -15,15 +15,22 @@ Jalankan build (otomatis build `studio-web/dist/` lalu `cargo zigbuild --release
 ```powershell
 powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1
 ```
-Output: `dist-packages\studio-api-aarch64-linux-musl`.
+Output: `release\stb\studio-api-aarch64-linux-musl` + `.sha256` (langsung di-commit & di-push ke `main` — **tanpa** perlu publish GitHub Release manual!).
 
-## 2. Pasang di STB #1 (`systemd` + Cloudflare Tunnel)
+## 2. Pasang / Update di STB #1 (`git pull`, tanpa compile di STB)
 
-1. Buat direktori & salin binary:
+1. Pull repo & verifikasi checksum:
+   ```bash
+   cd /opt/affiliate-studio-src && git pull
+   cd release/stb && sha256sum -c studio-api-aarch64-linux-musl.sha256
+   ```
+2. Pasang / ganti binary & restart:
    ```bash
    sudo mkdir -p /opt/affiliate-studio/data/media /etc/affiliate-studio
+   sudo systemctl stop studio-api || true
    sudo cp studio-api-aarch64-linux-musl /opt/affiliate-studio/studio-api
    sudo chmod +x /opt/affiliate-studio/studio-api
+   sudo systemctl start studio-api
    ```
 2. Salin & isi environment (buat token acak dengan `openssl rand -hex 32`):
    ```bash
