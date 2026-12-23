@@ -15,7 +15,9 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 1. **[SELESAI]** `studio-api/` (Rust Axum `0.8` + SQLite WAL + `scoring.rs` + limit upload `50 MB` + endpoint worker context/ref + `13/13` `cargo test` lulus).
 2. **[SELESAI]** `studio-web/` (React 18 + Vite 6 + Tailwind v4 + embed via `rust-embed`, SPA fallback + JSON `404` untuk `/api/*`).
 3. **[SELESAI]** `worker-windows/` (daemon dengan background heartbeat saat render panjang, `media.ts` FFmpeg normalisasi path Windows, `mock.ts`, `lock.ts`, `browser.ts` dengan mode `cdp` Chrome asli + fallback Playwright, `login_helper.ts`, `start-worker.bat`, `login-sekali.bat`, `login-gflow.bat`, plus alat diagnostik capture sementara `capture.ts` / `capture-sekali.bat` / `tes-chrome-biasa.bat`).
-4. **[PENDING — lanjutkan di sini]** Adapter `tiktok_affiliate.ts` & `shopee_affiliate.ts` (sedang tahap investigasi CAPTCHA Shopee & capture respons/selector nyata di `config/tiktok_affiliate_selectors.json` & `config/shopee_affiliate_selectors.json`).
+4. **[IN PROGRESS — fokus Shopee dulu]**
+   - **Shopee Affiliate ID:** `affiliate.shopee.co.id` bebas CAPTCHA di **Chrome harian normal**, tetapi terkena anti-bot CAPTCHA bila dibuka via Playwright/CDP (`capture-sekali.bat`). Open API (`App ID` / `Secret`) belum tersedia. Strategi aktif: **ekstensi Chrome Manifest V3 `shopee-collector/`** (*read-only*, tanpa CDP/Playwright, otomatis deduplikasi lintas halaman/keyword). Tahap 1 (Download JSON capture) sudah siap; Tahap 2 (kirim kandidat + URL foto galeri asli ke `studio-api`) menyusul setelah capture JSON asli dibaca.
+   - **TikTok Affiliate ID:** menunggu giliran setelah Shopee beres.
 5. **[SEBAGIAN SELESAI]**
    - **5a. Google Flow (`google_flow.ts` via `gflow-cli`) — [SELESAI & LIVE-VERIFIED]** — *jangan diganti dengan Playwright selector*.
    - **5b. Gemini Web (`gemini_web.ts`) — [PENDING]** (setelah user kirim selector F12 untuk `config/gemini_selectors.json`).

@@ -105,6 +105,12 @@ affilate-studio/
 │   ├── login-sekali.bat         # login browser terisolasi (TikTok/Shopee/Gemini)
 │   ├── capture-sekali.bat       # dev tool sementara: jalankan `node dist\capture.js`
 │   └── tes-chrome-biasa.bat     # diagnostik sementara: uji CAPTCHA Shopee di Chrome manual
+├── shopee-collector/            # Ekstensi Chrome MV3 (read-only, tanpa CDP/Playwright/build)
+│   ├── manifest.json            # MAIN world hook fetch/XHR khusus affiliate.shopee.co.id
+│   ├── interceptor.js           # Read-only JSON observer (buang analytics/login/token query)
+│   ├── content.js               # Buffer chrome.storage.local + deduplikasi (endpoint + hash)
+│   ├── popup.html               # UI ringkas: counter, daftar endpoint, Download JSON, Reset
+│   └── popup.js
 └── deploy/
     ├── README.md
     ├── build-stb-arm64.ps1      # build studio-web + cargo zigbuild ARM64 musl

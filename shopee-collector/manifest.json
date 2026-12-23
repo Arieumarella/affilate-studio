@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "Affiliate Studio — Shopee Collector",
+  "version": "0.1.0",
+  "description": "Read-only collector for Shopee Affiliate Indonesia JSON responses (no CDP, no Playwright).",
+  "permissions": ["storage"],
+  "host_permissions": ["https://affiliate.shopee.co.id/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://affiliate.shopee.co.id/*"],
+      "js": ["interceptor.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://affiliate.shopee.co.id/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Shopee Collector"
+  }
+}
