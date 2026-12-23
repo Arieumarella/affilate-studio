@@ -191,7 +191,7 @@ Hasil verifikasi *live* pada akun `flow.google.com`:
 Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak bergantung pada selector DOM F12 dan mendapatkan kualitas output penuh (model Pro eksplisit, upload foto asli resolusi penuh, JSON mentah):
 - **Login tanpa F12 (`login-gemini.bat`):** `src/login_gemini.ts` membuka Chrome terisolasi ke `https://gemini.google.com/app`, menunggu user login lalu menekan `ENTER`, dan mengekspor `__Secure-1PSID` & `__Secure-1PSIDTS` dari domain `gemini.google.com` / `google.com` ke `config/gemini_cookies.json` (gitignored, dikecualikan dari ZIP).
 - **Env konfigurasi (`worker.env`):**
-  - `GEMINI_BRIDGE_BIN=uv` (atau path Python langsung jika `gemini-webapi` terpasang global)
+  - `GEMINI_BRIDGE_BIN=uv` (pin `--python 3.12` lewat `GEMINI_PYTHON_VERSION` opsional agar wheel Windows `pydantic-core`/`orjson` tidak mencoba build Rust; bisa juga path Python langsung)
   - `GEMINI_MODEL=gemini-2.5-pro` (fallback 1× ke default jika nama model tidak dikenali versi `gemini-webapi`)
   - `GEMINI_COOKIES_FILE=C:\affiliate-worker\config\gemini_cookies.json`
   - `GEMINI_TIMEOUT_MS=180000`

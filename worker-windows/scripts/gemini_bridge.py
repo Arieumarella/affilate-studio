@@ -1,6 +1,6 @@
 """Minimal headless bridge for HanaokaYuzu/Gemini-API (gemini_webapi).
 
-Run via `uv run --no-project --with gemini-webapi python scripts/gemini_bridge.py ...`.
+Run via `uv run --no-project --python 3.12 --with gemini-webapi python scripts/gemini_bridge.py ...`.
 Outputs a single JSON line to stdout and never prints cookie secrets.
 """
 

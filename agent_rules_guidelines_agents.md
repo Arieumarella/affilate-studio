@@ -40,7 +40,7 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 ## 3. Aturan Kode `worker-windows` (Khusus Laptop Istri)
 - Semua selector DOM untuk **TikTok Affiliate** **wajib** disimpan di file JSON di dalam `config/`. Dilarang hardcode CSS selector/XPath di file `.ts`. (**Shopee** sudah memakai ekstensi `shopee-collector/` v0.3.0; **Gemini Web** memakai `gemini-webapi` via `scripts/gemini_bridge.py` tanpa F12 selector.)
 - **Gemini Web Pro (`gemini_web.ts` + `scripts/gemini_bridge.py`):**
-  - Dijalankan lewat `uv run --no-project --with gemini-webapi python scripts/gemini_bridge.py` (`GEMINI_BRIDGE_BIN`, default `uv`).
+  - Dijalankan lewat `uv run --no-project --python 3.12 --with gemini-webapi python scripts/gemini_bridge.py` (`GEMINI_BRIDGE_BIN`, default `uv`; pin Python `3.12` wajib di Windows agar `pydantic-core`/`orjson` memakai *wheel* siap pakai tanpa compile Rust).
   - **Dilarang mencetak/log/commit** nilai `__Secure-1PSID` / `__Secure-1PSIDTS` atau file `gemini_cookies.json`.
   - Cookie dirotasi otomatis oleh `gemini_bridge.py` saat Gemini Web memperbarui `__Secure-1PSIDTS`.
   - `exit_code === 3` atau `error_code === "AUTH_REQUIRED"` wajib dipetakan ke `AuthRequiredError` (`PAUSED_AUTH`).

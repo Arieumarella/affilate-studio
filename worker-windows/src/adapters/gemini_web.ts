@@ -133,8 +133,17 @@ export async function defaultGeminiBridgeRunner(params: {
   const bin = params.cfg.geminiBridgeBin || 'uv';
   const isUv = path.basename(bin).toLowerCase().startsWith('uv');
 
+  const pythonVersion = (process.env.GEMINI_PYTHON_VERSION || '3.12').trim();
   const args: string[] = isUv
-    ? ['run', '--no-project', '--with', 'gemini-webapi', 'python', scriptPath]
+    ? [
+        'run',
+        '--no-project',
+        ...(pythonVersion ? ['--python', pythonVersion] : []),
+        '--with',
+        'gemini-webapi',
+        'python',
+        scriptPath,
+      ]
     : [scriptPath];
 
   args.push('--cookies', params.cfg.geminiCookiesFile, '--prompt-file', params.promptFile);
@@ -225,8 +234,10 @@ export class GeminiWebApiAdapter {
         throw new AuthRequiredError(msg);
       }
       if (res.exitCode !== 0 || envelope?.ok !== true) {
+        const stderrTail = res.stderr.trim().slice(-800);
+        const stdoutTail = res.stdout.trim().slice(-400);
         const detail = String(
-          envelope?.error || res.stderr.trim() || res.stdout.trim() || `exit ${res.exitCode}`,
+          envelope?.error || stderrTail || stdoutTail || `exit ${res.exitCode}`,
         );
         throw new Error(`gemini_webapi gagal (exit ${res.exitCode}): ${detail}`);
       }
