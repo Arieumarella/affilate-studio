@@ -13,7 +13,7 @@ Internal single-user web app to automate short vertical (9:16) affiliate video w
 | **4b** | `tiktok_affiliate.ts` (TikTok Shop Affiliate ID research adapter) | **Pending** (waiting capture / F12 selectors) |
 | **5a** | **Google Flow render** via **`gflow-cli`** (`worker-windows/src/adapters/google_flow.ts`) | **Done & live-verified** (`i2v` + `extend` `headed` + auto-retry) |
 | **5b** | **Gemini Web Pro** via **`gemini-webapi`** (`worker-windows/src/adapters/gemini_web.ts`, `scripts/gemini_bridge.py`, `login-gemini.bat`, `WORKER_MODE=pro`, injeksi memori performa, tanpa F12 manual) | **Done** (`5/5` unit tests passed, pending login live di laptop istri) |
-| **5c** | **Memori Performa Closed-Loop** (`performance_logs` SQLite, tab **Performa** manual/CSV + `GET /api/worker/performance-summary` → umpan balik Gemini/Hermes) | **Done** (`15/15` `cargo test` passed, siap dipakai) |
+| **5c** | **Memori Performa Closed-Loop** (`performance_logs` SQLite, tab **Performa** manual/CSV + `GET /api/worker/performance-summary` → umpan balik Gemini/Hermes) | **Done** (`16/16` `cargo test` passed, siap dipakai) |
 | **6** | Packaging (`deploy/build-stb-arm64.ps1` → `release/stb/` via `git pull`, `deploy/pack-worker-zip.ps1`, `systemd`) | **Done** (binary ARM64 terbaru di `release/stb/`, Worker ZIP bersih) |
 
 ## Architecture (3 Devices)

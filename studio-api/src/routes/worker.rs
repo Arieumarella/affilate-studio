@@ -1032,11 +1032,21 @@ pub async fn worker_shopee_import(
 
             let active_existing: Option<i64> = tx
                 .query_row(
-                    "SELECT id FROM content_items
-                     WHERE product_id = ?1
-                       AND status IN ('DRAFTED', 'RENDERING', 'PENDING_QC', 'APPROVED')
-                       AND datetime(created_at) >= datetime('now', '-24 hours')
-                     ORDER BY id DESC LIMIT 1",
+                    "SELECT ci.id FROM content_items ci
+                     WHERE ci.product_id = ?1
+                       AND datetime(ci.created_at) >= datetime('now', '-24 hours')
+                       AND (
+                            ci.status IN ('PENDING_QC', 'APPROVED')
+                            OR (
+                                ci.status IN ('DRAFTED', 'RENDERING')
+                                AND EXISTS (
+                                    SELECT 1 FROM worker_jobs wj
+                                    WHERE wj.content_item_id = ci.id
+                                      AND wj.status IN ('PENDING', 'LOCKED')
+                                )
+                            )
+                       )
+                     ORDER BY ci.id DESC LIMIT 1",
                     [product_id],
                     |r| r.get(0),
                 )
@@ -1248,7 +1258,7 @@ pub async fn worker_complete(
                             [kw_id],
                         )?;
                     }
-                } else if job_type == "flow_render" {
+                } else if job_type == "flow_render" || job_type == "gemini_prompt" {
                     if let Some(item_id) = content_item_id {
                         tx.execute(
                             "UPDATE content_items SET status = 'RENDER_FAILED', updated_at = datetime('now') WHERE id = ?1",

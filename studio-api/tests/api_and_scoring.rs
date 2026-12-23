@@ -1144,3 +1144,60 @@ async fn test_performance_logs_csv_summary_and_auth() {
 
     let _ = std::fs::remove_dir_all(&media_dir);
 }
+
+#[tokio::test]
+async fn test_failed_gemini_prompt_marks_render_failed() {
+    let media_dir = temp_media_dir("gemini_fail");
+    let state = test_state(media_dir.clone());
+    let app = build_router(state.clone());
+
+    let (item_id, job_id): (i64, i64) = state
+        .db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO products (fingerprint, source, title) VALUES ('fp-gf', 'shopee', 'Wajan Test')",
+                [],
+            )?;
+            let pid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status) VALUES (?1, 'DRAFTED')",
+                [pid],
+            )?;
+            let iid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO worker_jobs (content_item_id, job_type, status) VALUES (?1, 'gemini_prompt', 'LOCKED')",
+                [iid],
+            )?;
+            Ok((iid, conn.last_insert_rowid()))
+        })
+        .await
+        .unwrap();
+
+    let (st, res) = send_json(
+        &app,
+        Method::POST,
+        "/api/worker/complete",
+        Some(WORKER_TOKEN),
+        Some(json!({
+            "job_id": job_id,
+            "success": false,
+            "error_code": "JOB_ERROR",
+            "error_message": "gemini fail"
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(res["status"], "FAILED");
+
+    let (_, detail) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/items/{item_id}"),
+        Some(ADMIN_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(detail["status"], "RENDER_FAILED");
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}

@@ -91,7 +91,7 @@
 
 ## 7. Kriteria Keberhasilan MVP
 1. **[TERCAPAI]** `studio-api` terkompilasi statis ke `aarch64-unknown-linux-musl` (`v0.2.0`, `7.24 MB` di `release/stb/`, limit upload `50 MB`, update STB via `git pull`) dan berjalan stabil di loopback STB #1.
-2. **[TERCAPAI]** Parser angka Indonesia (`rb`/`jt`), *weighted rating*, *velocity delta snapshot*, dan `POST /api/worker/shopee-import` lulus seluruh `cargo test` (`14/14 passed`).
+2. **[TERCAPAI]** Parser angka Indonesia (`rb`/`jt`), *weighted rating*, *velocity delta snapshot*, `POST /api/worker/shopee-import`, `performance_logs`, dan guard `ALREADY_QUEUED` lulus seluruh `cargo test` (`16/16 passed`).
 3. **[TERCAPAI]** Status worker berubah otomatis `OFFLINE` → `IDLE_STANDBY` (`Live`) saat `start-worker.bat` dijalankan di laptop istri.
 4. **[SEBAGIAN TERCAPAI]** Pipeline `hybrid` sudah jalan *live*, **`shopee-collector/` v0.3.0** (Auto-Sync) & **Milestone 5b (`gemini-webapi`, `WORKER_MODE=pro`)** sudah selesai dan lulus unit test. Tinggal uji login live `login-gemini.bat` dan implementasi **Milestone 4b** (`tiktok_affiliate.ts`).
 5. **[TERCAPAI]** Aksi `Approve`, `Regen`, dan `Reject` aman dari *double-tap* (`409 Conflict`).
