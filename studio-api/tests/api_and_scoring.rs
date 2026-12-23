@@ -979,3 +979,70 @@ async fn test_worker_complete_accepts_large_video_over_2mb() {
 
     let _ = std::fs::remove_dir_all(&media_dir);
 }
+
+#[tokio::test]
+async fn test_shopee_import_auth_ssrf_and_auto_keyword() {
+    let media_dir = temp_media_dir("shopee_import");
+    let app = build_router(test_state(media_dir.clone()));
+
+    let payload = json!({
+        "keyword": "tumbler aestetic",
+        "candidates": [
+            {
+                "platform": "shopee",
+                "shop_name": "Toko Tumbler Official",
+                "title": "Tumbler Aestetic 900ml",
+                "product_url": "https://shopee.co.id/product/123/456",
+                "affiliate_url": "https://shopee.co.id/universal-link/product/123/456",
+                "price": 58000,
+                "commission_snapshot": 4640,
+                "commission_pct": 8.0,
+                "commission_xtra": true,
+                "affiliate_active": true,
+                "rating": 4.86,
+                "review_count": 3136,
+                "shop_rating": 4.9,
+                "shop_badge": "star_plus",
+                "sold_total": 10000,
+                "sold_30d": 3000,
+                "rank_position": 1,
+                "stock_ok": true,
+                // Non-Shopee CDN URL must be blocked by SSRF allowlist -> NO_ELIGIBLE_OR_NO_IMAGE
+                "image_urls": ["http://127.0.0.1:8080/api/health"]
+            }
+        ]
+    });
+
+    // Admin token rejected on worker endpoint
+    let (st_unauth, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/worker/shopee-import",
+        Some(ADMIN_TOKEN),
+        Some(payload.clone()),
+    )
+    .await;
+    assert_eq!(st_unauth, StatusCode::UNAUTHORIZED);
+
+    // Valid worker token auto-creates keyword, scores candidate, rejects non-CDN image URL safely
+    let (st_ok, body) = send_json(
+        &app,
+        Method::POST,
+        "/api/worker/shopee-import",
+        Some(WORKER_TOKEN),
+        Some(payload),
+    )
+    .await;
+    assert_eq!(st_ok, StatusCode::OK);
+    assert_eq!(body["keyword"], "tumbler aestetic");
+    assert_eq!(body["ranked_count"], 1);
+    assert_eq!(body["status"], "NO_ELIGIBLE_OR_NO_IMAGE");
+
+    // Auto-created keyword is persisted
+    let (st_kw, kws) = send_json(&app, Method::GET, "/api/keywords", Some(ADMIN_TOKEN), None).await;
+    assert_eq!(st_kw, StatusCode::OK);
+    assert_eq!(kws.as_array().unwrap().len(), 1);
+    assert_eq!(kws[0]["keyword"], "tumbler aestetic");
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}

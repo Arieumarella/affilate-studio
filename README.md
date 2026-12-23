@@ -6,10 +6,10 @@ Internal single-user web app to automate short vertical (9:16) affiliate video w
 
 | Milestone | Scope | Status |
 | :--- | :--- | :--- |
-| **1** | `studio-api/` (Rust Axum + SQLite WAL + `scoring.rs` + `50 MB` upload + worker context/ref routes) | **Done** (`13/13` `cargo test` passed) |
+| **1** | `studio-api/` (Rust Axum + SQLite WAL + `scoring.rs` + `50 MB` upload + `POST /api/worker/shopee-import` CDN auto-download) | **Done** (`14/14` `cargo test` passed) |
 | **2** | `studio-web/` (React 18 + Vite 6 + Tailwind v4 + embedded via `rust-embed`) | **Done** (`vite build` + embedded UI test passed) |
 | **3** | `worker-windows/` (`daemon.ts`, `media.ts`, `mock.ts`, `lock.ts`, `browser.ts` mode `cdp`, `.bat` launchers, `capture.ts` dev tool) | **Done** (E2E smoke test + FFmpeg verified) |
-| **4a** | **Shopee Affiliate ID** (`shopee-collector/` MV3 v0.2.0 — parser, dedup `item_id`, komisi nominal, 6 foto CDN, kirim ke `/api/worker/candidates`) | **Done & verified** on 97 real items (0 CAPTCHA) |
+| **4a** | **Shopee Affiliate ID** (`shopee-collector/` MV3 v0.3.0 — Auto-Sync background, keyword filter, dedup `item_id`, 6 foto CDN, auto-import STB) | **Done & verified** on 97 real items (0 CAPTCHA) |
 | **4b** | `tiktok_affiliate.ts` (TikTok Shop Affiliate ID research adapter) | **Pending** (waiting capture / F12 selectors) |
 | **5a** | **Google Flow render** via **`gflow-cli`** (`worker-windows/src/adapters/google_flow.ts`) | **Done & live-verified** (`i2v` + `extend` `headed` + auto-retry) |
 | **5b** | `gemini_web.ts` (real photo vision + JSON scene/caption prompt) | **Pending** (waiting F12 selectors) |

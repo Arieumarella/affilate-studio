@@ -81,7 +81,7 @@
 - **Anti-Spam / Risiko Akun:** Batch riset & render berjalan serial (`concurrency = 1`), batas kecil per sesi. Tidak ada *auto-upload* langsung ke TikTok/Shopee di MVP awal.
 - **Isolasi Data Lama:** File `/root/.hermes-cuan/SENT_IDEAS.md` (163 entri B2C lama) **tidak boleh** dibaca, diubah, atau dihapus.
 - **Umur eMMC STB:** SQLite mode `WAL`, file `.mp4` mentah disimpan di `raw_videos/` laptop worker (auto-clean `7–14` hari), hanya preview 720p + thumbnail JPG + foto referensi yang disimpan di STB.
-- **Isolasi Laptop Istri:** Profil browser riset/Gemini terpisah di `C:\affiliate-worker\chrome_profile` dan sesi Google Flow terpisah di `C:\affiliate-worker\gflow_home` tanpa menyentuh Chrome harian istri. *(Untuk riset Shopee Affiliate ID, `shopee-collector/` v0.2.0 berjalan *read-only* di Chrome harian normal: nol CAPTCHA, deduplikasi `item_id`, komisi nominal, `long_link`, hingga 6 URL foto asli dari CDN publik `down-id.img.susercontent.com`, dan 1-klik kirim ke `studio-api`.)*
+- **Isolasi Laptop Istri:** Profil browser riset/Gemini terpisah di `C:\affiliate-worker\chrome_profile` dan sesi Google Flow terpisah di `C:\affiliate-worker\gflow_home` tanpa menyentuh Chrome harian istri. *(Untuk riset Shopee Affiliate ID, `shopee-collector/` v0.3.0 berjalan *read-only* di Chrome harian normal dengan **Auto-Sync background**: nol CAPTCHA, nol download JSON, deduplikasi `item_id`, filter keyword, dan otomatis mengirim kandidat + foto asli CDN ke `POST /api/worker/shopee-import`.)*
 
 ## 7. Kriteria Keberhasilan MVP
 1. **[TERCAPAI]** `studio-api` terkompilasi statis ke `aarch64-unknown-linux-musl` (`v0.1.1`, `4.95 MB`, limit upload `50 MB`) dan berjalan stabil di loopback STB #1.

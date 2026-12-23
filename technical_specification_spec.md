@@ -105,13 +105,14 @@ affilate-studio/
 │   ├── login-sekali.bat         # login browser terisolasi (TikTok/Shopee/Gemini)
 │   ├── capture-sekali.bat       # dev tool sementara: jalankan `node dist\capture.js`
 │   └── tes-chrome-biasa.bat     # diagnostik sementara: uji CAPTCHA Shopee di Chrome manual
-├── shopee-collector/            # Ekstensi Chrome MV3 v0.2.0 (read-only, tanpa CDP/Playwright/build)
-│   ├── manifest.json            # MAIN world hook fetch/XHR khusus affiliate.shopee.co.id + host_permissions https://*/*
+├── shopee-collector/            # Ekstensi Chrome MV3 v0.3.0 (read-only, Auto-Sync, tanpa CDP/Playwright/build)
+│   ├── manifest.json            # MAIN world hook + background service worker + host_permissions https://*/*
 │   ├── interceptor.js           # Read-only observer khusus /api/v3/offer/product/list & /api/v3/offer/product
 │   ├── parser.js                # Normalisasi field Shopee (price/100000, komisi %, nominal, badge, 6 URL CDN foto), merge & dedup item_id
-│   ├── content.js               # Buffer chrome.storage.local (as_shopee_products_v2, maks 500 produk unik)
-│   ├── popup.html               # UI ringkas: counter unik/lolos/keyword, Top 6, setting Studio, Kirim/JSON/Reset
-│   └── popup.js                 # POST /api/worker/candidates + Download JSON terstruktur
+│   ├── background.js            # Service worker: POST /api/worker/shopee-import (Auto-Sync & manual)
+│   ├── content.js               # Buffer chrome.storage.local + debounce Auto-Sync 2.5s per keyword
+│   ├── popup.html               # UI ringkas: counter, filter keyword, Top 6, setting Auto-Sync, Kirim/JSON/Reset
+│   └── popup.js                 # Kendali filter keyword, status sync terakhir, & trigger kirim manual
 └── deploy/
     ├── README.md
     ├── build-stb-arm64.ps1      # build studio-web + cargo zigbuild ARM64 musl
@@ -191,6 +192,7 @@ Hasil verifikasi *live* pada akun `flow.google.com`:
 - `POST /api/worker/heartbeat` — Worker, lapor status & terima/hapus `desired_action` atomik.
 - `POST /api/worker/claim` — Worker, ambil 1 job `PENDING` atomik (`BEGIN IMMEDIATE`).
 - `POST /api/worker/candidates` — Worker, setor kandidat + `listing_snapshots` untuk dihitung skor oleh Rust.
+- `POST /api/worker/shopee-import` — Worker (`WORKER_TOKEN`), Auto-Sync dari `shopee-collector`: auto-upsert `research_keywords`, skor kandidat, unduh hingga 3 foto asli dari allowlist ketat `https://down-id.img.susercontent.com/file/` (anti-SSRF, validasi magic bytes JPEG/PNG/WebP, maks 5 MB), cegah job duplikat 24 jam, dan langsung antrekan `gemini_prompt`.
 - `GET /api/worker/items/{id}/context` — Worker, ambil metadata item + daftar scene (`prompt_en`, `mode`, `flow_project_url`, `selected_image`).
 - `GET /api/worker/media/{id}?kind=ref` — Worker, unduh foto referensi asli terpilih sebelum render `gflow video i2v`.
 - `POST /api/worker/complete` — Worker (`DefaultBodyLimit` **`50 MB`**), unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.

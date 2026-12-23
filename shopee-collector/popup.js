@@ -1,6 +1,7 @@
 const PRODUCTS_KEY = 'as_shopee_products_v2';
 const CONFIG_KEY = 'as_shopee_studio_cfg';
 const STATUS_KEY = 'as_shopee_last_hook';
+const LAST_SYNC_KEY = 'as_shopee_last_sync';
 
 const totalCountEl = document.getElementById('totalCount');
 const eligibleCountEl = document.getElementById('eligibleCount');
@@ -13,7 +14,7 @@ const clearBtn = document.getElementById('clearBtn');
 const saveCfgBtn = document.getElementById('saveCfg');
 const apiUrlEl = document.getElementById('apiUrl');
 const workerTokenEl = document.getElementById('workerToken');
-const keywordIdEl = document.getElementById('keywordId');
+const autoSyncEl = document.getElementById('autoSync');
 const msgEl = document.getElementById('msg');
 
 let allProducts = [];
@@ -70,7 +71,6 @@ function buildFilterOptions(items) {
   }
 
   const sortedKws = [...kwTimes.entries()].sort((a, b) => b[1].last.localeCompare(a[1].last));
-  // Default to the latest searched keyword so homepage feed items don't mix in.
   if (activeFilter === '__ALL__' && sortedKws.length > 0) {
     activeFilter = sortedKws[0][0];
   }
@@ -134,84 +134,92 @@ function render(items) {
   }
 }
 
+function formatSyncSummary(s) {
+  if (!s) return '';
+  if (!s.ok) return `Sync terakhir gagal (${s.keyword || '-'}): ${s.error}`;
+  if (s.status === 'QUEUED') {
+    return `Auto-Sync OK [${s.keyword}]: #1 ${s.winner_title} (skor ${s.selection_score}, ${s.images_saved} foto)`;
+  }
+  if (s.status === 'ALREADY_QUEUED') {
+    return `Sudah antre [${s.keyword}]: #1 ${s.winner_title}`;
+  }
+  return `Sync [${s.keyword}]: ${s.status}`;
+}
+
+async function refresh() {
+  const stored = await chrome.storage.local.get([
+    PRODUCTS_KEY,
+    CONFIG_KEY,
+    STATUS_KEY,
+    LAST_SYNC_KEY,
+  ]);
+  const map =
+    stored[PRODUCTS_KEY] && typeof stored[PRODUCTS_KEY] === 'object'
+      ? stored[PRODUCTS_KEY]
+      : {};
+  render(Object.values(map));
+
+  const cfg = stored[CONFIG_KEY] || {};
+  apiUrlEl.value = cfg.apiUrl || '';
+  workerTokenEl.value = cfg.workerToken || '';
+  autoSyncEl.checked = cfg.autoSync !== false;
+
+  if (stored[LAST_SYNC_KEY]) {
+    setMsg(formatSyncSummary(stored[LAST_SYNC_KEY]), !stored[LAST_SYNC_KEY].ok);
+  } else if (Object.keys(map).length === 0 && !stored[STATUS_KEY]) {
+    setMsg('Tip: refresh (F5) tab Shopee Affiliate setelah update ekstensi.');
+  }
+}
+
 kwFilterEl.addEventListener('change', () => {
   activeFilter = kwFilterEl.value;
   render(allProducts);
 });
 
-async function refresh() {
-  const stored = await chrome.storage.local.get([PRODUCTS_KEY, CONFIG_KEY, STATUS_KEY]);
-  const map = stored[PRODUCTS_KEY] && typeof stored[PRODUCTS_KEY] === 'object' ? stored[PRODUCTS_KEY] : {};
-  const items = Object.values(map);
-  render(items);
-
-  const cfg = stored[CONFIG_KEY] || {};
-  apiUrlEl.value = cfg.apiUrl || '';
-  workerTokenEl.value = cfg.workerToken || '';
-  keywordIdEl.value = cfg.keywordId || '';
-
-  if (items.length === 0 && !stored[STATUS_KEY]) {
-    setMsg('Tip: refresh (F5) tab Shopee Affiliate setelah update ekstensi.');
-  }
-}
-
 saveCfgBtn.addEventListener('click', async () => {
   const cfg = {
     apiUrl: apiUrlEl.value.trim().replace(/\/+$/, ''),
     workerToken: workerTokenEl.value.trim(),
-    keywordId: keywordIdEl.value.trim(),
+    autoSync: Boolean(autoSyncEl.checked),
   };
   await chrome.storage.local.set({ [CONFIG_KEY]: cfg });
-  setMsg('Pengaturan koneksi disimpan.');
+  setMsg(
+    cfg.autoSync
+      ? 'Tersimpan. Auto-Sync aktif setiap Anda cari keyword.'
+      : 'Tersimpan (mode manual).',
+  );
 });
 
 sendBtn.addEventListener('click', async () => {
   const apiUrl = apiUrlEl.value.trim().replace(/\/+$/, '');
   const workerToken = workerTokenEl.value.trim();
-  const keywordId = Number.parseInt(keywordIdEl.value.trim(), 10);
+  const keyword =
+    activeFilter !== '__ALL__' && activeFilter !== '__HOME__'
+      ? activeFilter
+      : 'shopee-batch';
 
-  if (!apiUrl || !workerToken || !Number.isInteger(keywordId) || keywordId < 1) {
-    setMsg('Isi STUDIO_API_URL, WORKER_TOKEN, dan Keyword ID dulu.', true);
+  if (!apiUrl || !workerToken) {
+    setMsg('Isi STUDIO_API_URL dan WORKER_TOKEN dulu di panel koneksi.', true);
     return;
   }
 
   await chrome.storage.local.set({
-    [CONFIG_KEY]: { apiUrl, workerToken, keywordId: String(keywordId) },
+    [CONFIG_KEY]: {
+      apiUrl,
+      workerToken,
+      autoSync: Boolean(autoSyncEl.checked),
+    },
   });
 
-  const parser = globalThis.ShopeeCollectorParser;
-  const scoped = getFilteredProducts();
-  const eligible = scoped.filter(isEligible);
-  const candidates = rankPreview(eligible.length > 0 ? eligible : scoped)
-    .slice(0, 60)
-    .map((p) => parser.toApiCandidate(p));
-
   sendBtn.disabled = true;
-  setMsg(`Mengirim ${candidates.length} kandidat ke Studio...`);
+  setMsg(`Mengirim "${keyword}" ke Studio...`);
   try {
-    const resp = await fetch(`${apiUrl}/api/worker/candidates`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${workerToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        keyword_id: keywordId,
-        worker_id: 'default',
-        candidates,
-      }),
+    const res = await chrome.runtime.sendMessage({
+      type: 'sync_keyword',
+      keyword,
+      manual: true,
     });
-    const text = await resp.text();
-    if (!resp.ok) {
-      throw new Error(`HTTP ${resp.status}: ${text.slice(0, 180)}`);
-    }
-    const data = JSON.parse(text);
-    const winner = data.ranked?.[0];
-    setMsg(
-      winner
-        ? `Sukses! ${data.ranked.length} lolos. #1: ${winner.title} (skor ${winner.selection_score})`
-        : `Terkirim. 0 lolos filter (${data.disqualified?.length || 0} gugur).`,
-    );
+    setMsg(formatSyncSummary(res), !res?.ok);
   } catch (err) {
     setMsg(`Gagal kirim: ${err instanceof Error ? err.message : String(err)}`, true);
   } finally {
@@ -242,7 +250,7 @@ downloadBtn.addEventListener('click', () => {
 });
 
 clearBtn.addEventListener('click', async () => {
-  await chrome.storage.local.remove(PRODUCTS_KEY);
+  await chrome.storage.local.remove([PRODUCTS_KEY, LAST_SYNC_KEY]);
   render([]);
   setMsg('Buffer produk dibersihkan.');
 });

@@ -138,8 +138,8 @@
     </style>
   </head>
   <body>
-    <h1>Shopee Collector v0.2</h1>
-    <p class="sub">Read-only, deduplikasi per item_id, lengkap URL foto asli.</p>
+    <h1>Shopee Collector v0.3</h1>
+    <p class="sub">Read-only, deduplikasi item_id, Auto-Sync + foto asli CDN ke Studio.</p>
 
     <div class="stats">
       <div class="card">
@@ -173,9 +173,9 @@
         <label for="workerToken">WORKER_TOKEN</label>
         <input id="workerToken" type="password" placeholder="Masukkan WORKER_TOKEN" />
       </div>
-      <div class="field">
-        <label for="keywordId">Keyword ID di Studio</label>
-        <input id="keywordId" type="number" min="1" placeholder="Contoh: 1" />
+      <div class="field" style="display:flex;align-items:center;gap:6px">
+        <input id="autoSync" type="checkbox" style="width:auto;margin:0" />
+        <label for="autoSync" style="margin:0;color:#334155">Auto-Sync otomatis saat cari keyword</label>
       </div>
       <div class="field">
         <button id="saveCfg" class="secondary" style="width:100%">Simpan Koneksi</button>

@@ -693,6 +693,453 @@ pub async fn worker_submit_candidates(
     Ok(Json(response))
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ShopeeImportCandidate {
+    #[serde(flatten)]
+    pub base: RawCandidateInput,
+    #[serde(default)]
+    pub image_urls: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ShopeeImportRequest {
+    pub keyword: String,
+    pub worker_id: Option<String>,
+    pub candidates: Vec<ShopeeImportCandidate>,
+}
+
+const SHOPEE_CDN_PREFIX: &str = "https://down-id.img.susercontent.com/file/";
+const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
+
+pub fn is_allowed_shopee_image_url(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if !trimmed.starts_with(SHOPEE_CDN_PREFIX) {
+        return false;
+    }
+    let rest = &trimmed[SHOPEE_CDN_PREFIX.len()..];
+    !rest.is_empty() && !rest.contains("..") && !rest.contains('\\')
+}
+
+fn sniff_image_ext(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF {
+        return Some("jpg");
+    }
+    if bytes.len() >= 8 && bytes[0..8] == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] {
+        return Some("png");
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Some("webp");
+    }
+    None
+}
+
+async fn download_shopee_images(
+    media_dir: &Path,
+    listing_id: i64,
+    urls: &[String],
+) -> Vec<(i64, String, usize)> {
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+    else {
+        return Vec::new();
+    };
+
+    let mut saved = Vec::new();
+    let mut slide_no = 1i64;
+    for raw_url in urls.iter().take(5) {
+        if saved.len() >= 3 {
+            break;
+        }
+        if !is_allowed_shopee_image_url(raw_url) {
+            continue;
+        }
+        let Ok(resp) = client.get(raw_url.trim()).send().await else {
+            continue;
+        };
+        if !resp.status().is_success() {
+            continue;
+        }
+        let Ok(bytes) = resp.bytes().await else {
+            continue;
+        };
+        if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+            continue;
+        }
+        let Some(ext) = sniff_image_ext(&bytes) else {
+            continue;
+        };
+        let fname = format!("shopee_{listing_id}_s{slide_no}.{ext}");
+        if let Ok(rel) = write_media_bytes(media_dir, "product_images", &fname, &bytes) {
+            saved.push((slide_no, rel, bytes.len()));
+            slide_no += 1;
+        }
+    }
+    saved
+}
+
+pub async fn worker_shopee_import(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<ShopeeImportRequest>,
+) -> Result<Json<Value>, AppError> {
+    require_worker(&headers, &state.config)?;
+
+    let keyword = req.keyword.trim().to_string();
+    if keyword.is_empty() {
+        return Err(AppError::BadRequest("keyword tidak boleh kosong".to_string()));
+    }
+    if req.candidates.is_empty() {
+        return Err(AppError::BadRequest(
+            "candidates tidak boleh kosong".to_string(),
+        ));
+    }
+
+    let worker_id = req.worker_id.unwrap_or_else(|| "default".to_string());
+    let image_map: Vec<Vec<String>> = req.candidates.iter().map(|c| c.image_urls.clone()).collect();
+    let raw_candidates: Vec<RawCandidateInput> = req.candidates.into_iter().map(|c| c.base).collect();
+
+    // Step 1: Atomically upsert keyword, record snapshots, score & persist listings.
+    let kw_for_tx = keyword.clone();
+    let (kw_id, ranked_with_imgs, disqualified_count) = state
+        .db
+        .with_immediate_tx(move |tx| {
+            let existing_kw: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM research_keywords
+                     WHERE lower(keyword) = lower(?1) AND platform_target = 'shopee'
+                     ORDER BY id DESC LIMIT 1",
+                    [&kw_for_tx],
+                    |r| r.get(0),
+                )
+                .optional()?;
+
+            let kw_id = match existing_kw {
+                Some(id) => {
+                    tx.execute(
+                        "UPDATE research_keywords SET status = 'SEARCHING' WHERE id = ?1",
+                        [id],
+                    )?;
+                    id
+                }
+                None => {
+                    tx.execute(
+                        "INSERT INTO research_keywords (keyword, platform_target, status, source)
+                         VALUES (?1, 'shopee', 'SEARCHING', 'manual')",
+                        [&kw_for_tx],
+                    )?;
+                    tx.last_insert_rowid()
+                }
+            };
+
+            let cfg = load_auto_pick_config(tx)?;
+            let now = Utc::now();
+            let mut scoring_inputs = Vec::with_capacity(raw_candidates.len());
+            let mut fingerprints = Vec::with_capacity(raw_candidates.len());
+
+            for raw in &raw_candidates {
+                let review_count = raw
+                    .review_count
+                    .or_else(|| raw.review_count_raw.as_deref().and_then(parse_id_number))
+                    .unwrap_or(0);
+                let sold_total = raw
+                    .sold_total
+                    .or_else(|| raw.sold_total_raw.as_deref().and_then(parse_id_number));
+                let sold_30d = raw
+                    .sold_30d
+                    .or_else(|| raw.sold_30d_raw.as_deref().and_then(parse_id_number));
+
+                let fingerprint = compute_fingerprint("shopee", &raw.product_url, &raw.title);
+                fingerprints.push(fingerprint.clone());
+
+                let cooldown_active: bool = tx
+                    .query_row(
+                        "SELECT CASE WHEN cooldown_until IS NOT NULL AND datetime(cooldown_until) > datetime('now')
+                                     THEN 1 ELSE 0 END
+                         FROM products WHERE fingerprint = ?1",
+                        [&fingerprint],
+                        |r| r.get::<_, i64>(0).map(|v| v != 0),
+                    )
+                    .optional()?
+                    .unwrap_or(false);
+
+                let prev_row: Option<(Option<i64>, String)> = tx
+                    .query_row(
+                        "SELECT sold_total, captured_at
+                         FROM listing_snapshots
+                         WHERE platform = 'shopee' AND product_url = ?1
+                           AND datetime(captured_at) <= datetime('now', '-24 hours')
+                         ORDER BY captured_at DESC
+                         LIMIT 1",
+                        [&raw.product_url],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+
+                let prev_snapshot = prev_row.and_then(|(prev_sold, captured_at)| {
+                    let dt = parse_sqlite_datetime(&captured_at)?;
+                    let elapsed_hours = (now - dt).num_seconds() as f64 / 3600.0;
+                    Some(SnapshotPrev {
+                        sold_total: prev_sold,
+                        elapsed_hours,
+                    })
+                });
+
+                tx.execute(
+                    "INSERT INTO listing_snapshots
+                     (platform, product_url, sold_total, sold_30d, review_count, rating, commission_pct)
+                     VALUES ('shopee', ?1, ?2, ?3, ?4, ?5, ?6)",
+                    rusqlite::params![
+                        &raw.product_url,
+                        sold_total,
+                        sold_30d,
+                        review_count,
+                        raw.rating,
+                        raw.commission_pct,
+                    ],
+                )?;
+
+                scoring_inputs.push(CandidateInput {
+                    platform: "shopee".to_string(),
+                    shop_name: raw.shop_name.clone(),
+                    title: raw.title.clone(),
+                    category: raw.category.clone(),
+                    product_url: raw.product_url.clone(),
+                    affiliate_url: raw.affiliate_url.clone(),
+                    price: raw.price,
+                    commission_snapshot: raw.commission_snapshot,
+                    commission_pct: raw.commission_pct,
+                    commission_xtra: raw.commission_xtra,
+                    affiliate_active: raw.affiliate_active,
+                    rating: raw.rating,
+                    review_count,
+                    shop_rating: raw.shop_rating,
+                    shop_badge: raw.shop_badge.clone(),
+                    sold_total,
+                    sold_30d,
+                    rank_position: raw.rank_position,
+                    stock_ok: raw.stock_ok,
+                    cooldown_active,
+                    prev_snapshot,
+                });
+            }
+
+            let ranking = score_candidates(&scoring_inputs, &cfg);
+            let mut persisted = Vec::new();
+            for sc in ranking.eligible {
+                let c = &scoring_inputs[sc.input_index];
+                let fp = &fingerprints[sc.input_index];
+                tx.execute(
+                    "INSERT OR IGNORE INTO products (fingerprint, source, title)
+                     VALUES (?1, 'shopee', ?2)",
+                    rusqlite::params![fp, &c.title],
+                )?;
+                let product_id: i64 = tx.query_row(
+                    "SELECT id FROM products WHERE fingerprint = ?1",
+                    [fp],
+                    |r| r.get(0),
+                )?;
+
+                tx.execute(
+                    "INSERT INTO platform_listings (
+                        product_id, platform, is_primary, match_status, shop_name,
+                        product_url, affiliate_url, price_snapshot, commission_snapshot,
+                        commission_pct, commission_xtra, rating_snapshot, review_count_snapshot,
+                        shop_rating_snapshot, shop_badge, sold_total_snapshot, sold_30d_snapshot,
+                        rank_position, weighted_rating, velocity_per_day, velocity_source,
+                        selection_score, selection_reason, stock_ok
+                    ) VALUES (
+                        ?1, 'shopee', 0, 'UNVERIFIED', ?2,
+                        ?3, ?4, ?5, ?6,
+                        ?7, ?8, ?9, ?10,
+                        ?11, ?12, ?13, ?14,
+                        ?15, ?16, ?17, ?18,
+                        ?19, ?20, ?21
+                    )",
+                    rusqlite::params![
+                        product_id,
+                        &c.shop_name,
+                        &c.product_url,
+                        &c.affiliate_url,
+                        c.price,
+                        c.commission_snapshot,
+                        c.commission_pct,
+                        if c.commission_xtra { 1 } else { 0 },
+                        c.rating,
+                        c.review_count,
+                        c.shop_rating,
+                        &c.shop_badge,
+                        c.sold_total,
+                        c.sold_30d,
+                        c.rank_position,
+                        sc.weighted_rating,
+                        sc.velocity_per_day,
+                        sc.velocity_source.as_str(),
+                        sc.selection_score,
+                        &sc.selection_reason,
+                        if c.stock_ok { 1 } else { 0 },
+                    ],
+                )?;
+                let listing_id = tx.last_insert_rowid();
+                persisted.push((
+                    sc.rank,
+                    product_id,
+                    listing_id,
+                    c.title.clone(),
+                    c.product_url.clone(),
+                    sc.selection_score,
+                    image_map[sc.input_index].clone(),
+                ));
+            }
+
+            Ok((kw_id, persisted, ranking.disqualified.len()))
+        })
+        .await?;
+
+    // Step 2: Check top winner duplicate guard & download real Shopee CDN photos outside DB tx.
+    let mut selected: Option<(i64, i64, String, String, f64, Vec<(i64, String, usize)>)> = None;
+    for (_rank, product_id, listing_id, title, product_url, score, imgs) in
+        ranked_with_imgs.iter().take(5)
+    {
+        if !is_valid_canonical_url(product_url) {
+            continue;
+        }
+        let downloaded = download_shopee_images(&state.config.media_dir, *listing_id, imgs).await;
+        if !downloaded.is_empty() {
+            selected = Some((*product_id, *listing_id, title.clone(), product_url.clone(), *score, downloaded));
+            break;
+        }
+    }
+
+    // Step 3: Commit winner images + content item + enqueue gemini_prompt atomically.
+    let outcome = state
+        .db
+        .with_immediate_tx(move |tx| {
+            let Some((product_id, listing_id, title, _product_url, score, downloaded)) = selected else {
+                tx.execute(
+                    "UPDATE research_keywords SET status = 'FAILED' WHERE id = ?1",
+                    [kw_id],
+                )?;
+                return Ok(json!({
+                    "keyword_id": kw_id,
+                    "keyword": keyword,
+                    "status": "NO_ELIGIBLE_OR_NO_IMAGE",
+                    "ranked_count": ranked_with_imgs.len(),
+                    "disqualified_count": disqualified_count,
+                }));
+            };
+
+            let active_existing: Option<i64> = tx
+                .query_row(
+                    "SELECT id FROM content_items
+                     WHERE product_id = ?1
+                       AND status IN ('DRAFTED', 'RENDERING', 'PENDING_QC', 'APPROVED')
+                       AND datetime(created_at) >= datetime('now', '-24 hours')
+                     ORDER BY id DESC LIMIT 1",
+                    [product_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+
+            if let Some(existing_item_id) = active_existing {
+                tx.execute(
+                    "UPDATE research_keywords SET status = 'SEARCHED' WHERE id = ?1",
+                    [kw_id],
+                )?;
+                return Ok(json!({
+                    "keyword_id": kw_id,
+                    "keyword": keyword,
+                    "status": "ALREADY_QUEUED",
+                    "content_item_id": existing_item_id,
+                    "winner_title": title,
+                    "selection_score": score,
+                    "ranked_count": ranked_with_imgs.len(),
+                    "disqualified_count": disqualified_count,
+                }));
+            }
+
+            tx.execute(
+                "UPDATE platform_listings SET is_primary = 0, match_status = 'UNVERIFIED' WHERE product_id = ?1",
+                [product_id],
+            )?;
+            tx.execute(
+                "UPDATE platform_listings SET is_primary = 1, match_status = 'PRIMARY' WHERE id = ?1",
+                [listing_id],
+            )?;
+
+            let mut ref_path = String::new();
+            for (slide_no, rel_path, _bytes_len) in &downloaded {
+                let is_sel = if *slide_no == 1 { 1 } else { 0 };
+                if is_sel == 1 {
+                    ref_path = rel_path.clone();
+                }
+                tx.execute(
+                    "INSERT INTO product_images
+                     (product_id, listing_id, slide_no, local_path, quality_score, quality_reason, is_selected)
+                     VALUES (?1, ?2, ?3, ?4, 8.0, 'shopee_cdn_auto', ?5)",
+                    rusqlite::params![product_id, listing_id, slide_no, rel_path, is_sel],
+                )?;
+            }
+
+            tx.execute(
+                "INSERT INTO content_items (product_id, primary_listing_id, status)
+                 VALUES (?1, ?2, 'DRAFTED')",
+                rusqlite::params![product_id, listing_id],
+            )?;
+            let item_id = tx.last_insert_rowid();
+
+            tx.execute(
+                "UPDATE research_keywords SET status = 'SEARCHED' WHERE id = ?1",
+                [kw_id],
+            )?;
+
+            let next_payload = serde_json::to_string(&json!({
+                "content_item_id": item_id,
+                "product_id": product_id,
+                "listing_id": listing_id,
+                "reference_image_path": ref_path,
+            }))?;
+            tx.execute(
+                "INSERT INTO worker_jobs (content_item_id, keyword_id, job_type, status, payload_json)
+                 VALUES (?1, ?2, 'gemini_prompt', 'PENDING', ?3)",
+                rusqlite::params![item_id, kw_id, next_payload],
+            )?;
+            let next_job_id = tx.last_insert_rowid();
+
+            log_event(
+                tx,
+                Some(item_id),
+                &worker_id,
+                "shopee_auto_imported",
+                json!({
+                    "keyword_id": kw_id,
+                    "listing_id": listing_id,
+                    "selection_score": score,
+                    "images_saved": downloaded.len(),
+                    "next_job_id": next_job_id,
+                }),
+            )?;
+
+            Ok(json!({
+                "keyword_id": kw_id,
+                "keyword": keyword,
+                "status": "QUEUED",
+                "content_item_id": item_id,
+                "next_job_id": next_job_id,
+                "winner_title": title,
+                "selection_score": score,
+                "images_saved": downloaded.len(),
+                "ranked_count": ranked_with_imgs.len(),
+                "disqualified_count": disqualified_count,
+            }))
+        })
+        .await?;
+
+    state.emit_event("shopee_auto_imported", outcome.clone());
+    Ok(Json(outcome))
+}
+
 pub async fn worker_item_context(
     State(state): State<AppState>,
     headers: HeaderMap,

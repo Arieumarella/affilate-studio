@@ -48,6 +48,10 @@ pub fn build_router(state: AppState) -> Router {
             post(routes::worker::worker_submit_candidates),
         )
         .route(
+            "/api/worker/shopee-import",
+            post(routes::worker::worker_shopee_import),
+        )
+        .route(
             "/api/worker/items/{id}/context",
             get(routes::worker::worker_item_context),
         )
