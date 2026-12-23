@@ -162,11 +162,27 @@ export async function defaultGeminiBridgeRunner(params: {
     });
     return { exitCode: 0, stdout: stdout || '', stderr: stderr || '' };
   } catch (err) {
-    const e = err as { code?: number | string; stdout?: string; stderr?: string; message?: string };
+    const e = err as {
+      code?: number | string;
+      killed?: boolean;
+      signal?: string;
+      stdout?: string;
+      stderr?: string;
+      message?: string;
+    };
+    const stdout = typeof e.stdout === 'string' ? e.stdout : '';
+    const rawStderr = typeof e.stderr === 'string' ? e.stderr : '';
+    const fallbackMsg = [
+      e.killed ? `killed(signal=${e.signal || 'unknown'})` : '',
+      typeof e.code === 'string' ? `code=${e.code}` : '',
+      e.message || '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
     return {
       exitCode: typeof e.code === 'number' ? e.code : 1,
-      stdout: typeof e.stdout === 'string' ? e.stdout : '',
-      stderr: typeof e.stderr === 'string' ? e.stderr : e.message || '',
+      stdout,
+      stderr: rawStderr.trim() ? rawStderr : fallbackMsg,
     };
   }
 }
