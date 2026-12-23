@@ -6,17 +6,22 @@ import {
   LogOut,
   Search,
   Settings,
+  TrendingUp,
 } from 'lucide-react';
 import {
   ApiError,
   controlWorker,
   createKeyword,
+  createPerformance,
+  deletePerformance,
   getAutoPickSettings,
   getStoredToken,
   getWorkerStatus,
+  importPerformanceCsv,
   itemAction,
   listItems,
   listKeywords,
+  listPerformance,
   patchItem,
   setStoredToken,
   updateAutoPickSettings,
@@ -25,6 +30,8 @@ import type {
   AutoPickConfig,
   ContentItem,
   KeywordRow,
+  PerformanceListResponse,
+  PerformancePlatform,
   WorkerAction,
   WorkerStatus,
 } from './types';
@@ -35,9 +42,10 @@ import { OverviewBar } from './components/OverviewBar';
 import { QcDeskView } from './components/QcDeskView';
 import { KeywordsView } from './components/KeywordsView';
 import { QueueView } from './components/QueueView';
+import { PerformanceView } from './components/PerformanceView';
 import { SettingsView } from './components/SettingsView';
 
-type TabKey = 'overview' | 'qc' | 'keywords' | 'queue' | 'settings';
+type TabKey = 'overview' | 'qc' | 'keywords' | 'queue' | 'performance' | 'settings';
 
 export default function App() {
   const [token, setToken] = useState<string>(() => getStoredToken());
@@ -48,6 +56,7 @@ export default function App() {
   const [worker, setWorker] = useState<WorkerStatus | null>(null);
   const [keywords, setKeywords] = useState<KeywordRow[]>([]);
   const [items, setItems] = useState<ContentItem[]>([]);
+  const [performance, setPerformance] = useState<PerformanceListResponse | null>(null);
   const [autoPick, setAutoPick] = useState<AutoPickConfig | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
@@ -68,15 +77,17 @@ export default function App() {
   const refreshAll = useCallback(async () => {
     if (!token) return;
     try {
-      const [w, kws, allItems, cfg] = await Promise.all([
+      const [w, kws, allItems, perf, cfg] = await Promise.all([
         getWorkerStatus(token),
         listKeywords(token),
         listItems(token),
+        listPerformance(token),
         getAutoPickSettings(token),
       ]);
       setWorker(w);
       setKeywords(kws);
       setItems(allItems);
+      setPerformance(perf);
       setAutoPick(cfg);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -212,6 +223,7 @@ export default function App() {
     },
     { key: 'keywords', label: 'Riset', icon: Search },
     { key: 'queue', label: 'Distribusi', icon: ListChecks },
+    { key: 'performance', label: 'Performa', icon: TrendingUp },
     { key: 'settings', label: 'Pengaturan', icon: Settings },
   ];
 
@@ -412,6 +424,42 @@ export default function App() {
             activeStatus={queueFilter}
             onChangeStatus={setQueueFilter}
             onNotify={(m) => notify(m)}
+          />
+        )}
+
+        {tab === 'performance' && (
+          <PerformanceView
+            data={performance}
+            items={items}
+            onCreate={async (payload: {
+              content_item_id?: number | null;
+              product_title: string;
+              platform: PerformancePlatform;
+              hook_note?: string;
+              views: number;
+              clicks: number;
+              orders: number;
+              commission_idr: number;
+              recorded_date?: string;
+            }) => {
+              await createPerformance(token, payload);
+              notify('Log performa tersimpan.');
+              await refreshAll();
+            }}
+            onImportCsv={async (csv: string) => {
+              const res = await importPerformanceCsv(token, csv);
+              notify(
+                `Impor CSV selesai: ${res.inserted} masuk, ${res.skipped} dilewati.`,
+                res.inserted > 0 ? 'ok' : 'err',
+              );
+              await refreshAll();
+            }}
+            onDelete={async (id: number) => {
+              await deletePerformance(token, id);
+              notify(`Log #${id} dihapus.`);
+              await refreshAll();
+            }}
+            onNotify={notify}
           />
         )}
 

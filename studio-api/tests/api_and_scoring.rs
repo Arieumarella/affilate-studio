@@ -1046,3 +1046,101 @@ async fn test_shopee_import_auth_ssrf_and_auto_keyword() {
 
     let _ = std::fs::remove_dir_all(&media_dir);
 }
+
+#[tokio::test]
+async fn test_performance_logs_csv_summary_and_auth() {
+    let media_dir = temp_media_dir("perf_logs");
+    let app = build_router(test_state(media_dir.clone()));
+
+    // Admin token required on /api/performance
+    let (st_unauth, _) =
+        send_json(&app, Method::GET, "/api/performance", Some(WORKER_TOKEN), None).await;
+    assert_eq!(st_unauth, StatusCode::UNAUTHORIZED);
+
+    // Worker token required on /api/worker/performance-summary
+    let (st_w_unauth, _) = send_json(
+        &app,
+        Method::GET,
+        "/api/worker/performance-summary",
+        Some(ADMIN_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(st_w_unauth, StatusCode::UNAUTHORIZED);
+
+    // Manual create
+    let (st_create, created) = send_json(
+        &app,
+        Method::POST,
+        "/api/performance",
+        Some(ADMIN_TOKEN),
+        Some(json!({
+            "product_title": "Tumbler Aestetic 600ML",
+            "platform": "shopee",
+            "hook_note": "Tes anti tumpah 1 detik",
+            "views": 12000,
+            "clicks": 400,
+            "orders": 15,
+            "commission_idr": 120000,
+            "recorded_date": "2026-12-23"
+        })),
+    )
+    .await;
+    assert_eq!(st_create, StatusCode::CREATED);
+    let created_id = created["id"].as_i64().unwrap();
+
+    // CSV bulk import with quoted comma & valid row + invalid row skipped
+    let csv = concat!(
+        "product_title,platform,hook_note,views,clicks,orders,commission_idr,recorded_date\n",
+        "\"Lampu Meja Minimalis, Putih\",tiktok,\"Unbox malam hari\",5000,150,4,40000,2026-12-22\n",
+        "Produk Invalid,invalid_platform,Hook,100,10,1,5000,2026-12-22"
+    );
+    let (st_imp, imp_body) = send_json(
+        &app,
+        Method::POST,
+        "/api/performance/import",
+        Some(ADMIN_TOKEN),
+        Some(json!({ "csv": csv })),
+    )
+    .await;
+    assert_eq!(st_imp, StatusCode::OK);
+    assert_eq!(imp_body["inserted"], 1);
+    assert_eq!(imp_body["skipped"], 1);
+
+    // Worker summary returns prompt_context with top winner first
+    let (st_sum, sum_body) = send_json(
+        &app,
+        Method::GET,
+        "/api/worker/performance-summary",
+        Some(WORKER_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(st_sum, StatusCode::OK);
+    assert_eq!(sum_body["total_logs"], 2);
+    assert_eq!(sum_body["total_views"], 17000);
+    assert_eq!(sum_body["total_orders"], 19);
+    assert_eq!(sum_body["top_items"][0]["product_title"], "Tumbler Aestetic 600ML");
+    let ctx = sum_body["prompt_context"].as_str().unwrap();
+    assert!(ctx.contains("Tumbler Aestetic 600ML"));
+    assert!(ctx.contains("Tes anti tumpah 1 detik"));
+
+    // Delete log
+    let (st_del, _) = send_json(
+        &app,
+        Method::DELETE,
+        &format!("/api/performance/{created_id}"),
+        Some(ADMIN_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(st_del, StatusCode::OK);
+
+    let (st_list, list_body) =
+        send_json(&app, Method::GET, "/api/performance", Some(ADMIN_TOKEN), None).await;
+    assert_eq!(st_list, StatusCode::OK);
+    assert_eq!(list_body["logs"].as_array().unwrap().len(), 1);
+    assert_eq!(list_body["summary"]["total_logs"], 1);
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}

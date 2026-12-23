@@ -12,7 +12,7 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
 - **Sinkronisasi dokumentasi:** Bila ada perubahan perilaku, config, env, endpoint, arsitektur, atau status milestone, **wajib langsung perbarui** `README.md`, `product_requirements_document_prd.md`, `technical_specification_spec.md`, dan `agent_rules_guidelines_agents.md` dalam commit yang sama (atau berurutan).
 - **Kode efisien & anti-slop:** Tulis perubahan sekecil dan sejelas mungkin (tanpa duplikasi helper, tanpa abstraksi spekulatif, tanpa *dead code*, tanpa *over-commenting*), ikuti pola yang sudah ada agar mudah dirawat dan dikembangkan.
 
-1. **[SELESAI]** `studio-api/` (Rust Axum `0.8` + SQLite WAL + `scoring.rs` + limit upload `50 MB` + `POST /api/worker/shopee-import` dengan `reqwest rustls-tls` + strict SSRF allowlist CDN Shopee + `14/14` `cargo test` lulus).
+1. **[SELESAI]** `studio-api/` (Rust Axum `0.8` + SQLite WAL + `scoring.rs` + limit upload `50 MB` + `POST /api/worker/shopee-import` dengan `reqwest rustls-tls` + strict SSRF allowlist CDN Shopee + `performance_logs` closed-loop + `15/15` `cargo test` lulus).
 2. **[SELESAI]** `studio-web/` (React 18 + Vite 6 + Tailwind v4 + embed via `rust-embed`, SPA fallback + JSON `404` untuk `/api/*`).
 3. **[SELESAI]** `worker-windows/` (daemon dengan background heartbeat saat render panjang, `media.ts` FFmpeg normalisasi path Windows, `mock.ts`, `lock.ts`, `browser.ts` dengan mode `cdp` Chrome asli + fallback Playwright, `login_helper.ts`, `start-worker.bat`, `login-sekali.bat`, `login-gflow.bat`, plus alat diagnostik capture sementara `capture.ts` / `capture-sekali.bat` / `tes-chrome-biasa.bat`).
 4. **[SEBAGIAN SELESAI — Shopee collector beres]**
@@ -20,7 +20,8 @@ Jangan merombak bagian yang sudah selesai & terverifikasi *live*. Lanjutkan hany
    - **4b. TikTok Affiliate ID (`tiktok_affiliate.ts`) — [PENDING]:** menunggu giliran setelah user siap capture.
 5. **[SELESAI — 5a live, 5b siap uji live]**
    - **5a. Google Flow (`google_flow.ts` via `gflow-cli`) — [SELESAI & LIVE-VERIFIED]** — *jangan diganti dengan Playwright selector*.
-   - **5b. Gemini Web Pro (`gemini_web.ts` + `scripts/gemini_bridge.py` + `login-gemini.bat` via `HanaokaYuzu/Gemini-API` / `gemini-webapi`) — [SELESAI, MENUNGGU UJI LOGIN LIVE]:** nol selector F12 dan nol copy-paste cookie F12 manual; `login-gemini.bat` menyimpan `__Secure-1PSID`/`__Secure-1PSIDTS` ke `config/gemini_cookies.json` (masuk `.gitignore` & dikecualikan dari ZIP), aktif lewat `WORKER_MODE=pro` (`5/5` unit test lulus).
+   - **5b. Gemini Web Pro (`gemini_web.ts` + `scripts/gemini_bridge.py` + `login-gemini.bat` via `HanaokaYuzu/Gemini-API` / `gemini-webapi`) — [SELESAI, MENUNGGU UJI LOGIN LIVE]:** nol selector F12 dan nol copy-paste cookie F12 manual; `login-gemini.bat` menyimpan `__Secure-1PSID`/`__Secure-1PSIDTS` ke `config/gemini_cookies.json` (masuk `.gitignore` & dikecualikan dari ZIP), aktif lewat `WORKER_MODE=pro`, otomatis menyuntikkan ringkasan performa `{{PERFORMANCE_MEMORY}}` (`5/5` unit test lulus).
+   - **5c. Memori Performa Closed-Loop (`performance_logs` + `routes/performance.rs` + tab `PerformanceView.tsx`) — [SELESAI]:** input cepat manual & impor CSV mingguan (koma/titik koma) di dashboard + `GET /api/worker/performance-summary` untuk Gemini Web Pro & Hermes.
 6. **[SELESAI]** Packaging (`deploy/build-stb-arm64.ps1` menulis binary ARM64 `v0.2.0` `7.24 MB` + `.sha256` langsung ke `release/stb/` untuk update via `git pull`, `deploy/pack-worker-zip.ps1` menyertakan `scripts/` & `login-gemini.bat` tanpa secret/`.pyc`, template `systemd`, Cloudflare ingress).
 
 ## 2. Aturan Keamanan & Arsitektur (Ketat)

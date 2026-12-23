@@ -2,6 +2,9 @@ import type {
   AutoPickConfig,
   ContentItem,
   KeywordRow,
+  PerformanceListResponse,
+  PerformanceLog,
+  PerformancePlatform,
   WorkerAction,
   WorkerStatus,
 } from './types';
@@ -175,6 +178,49 @@ export function updateAutoPickSettings(
   return apiFetch<AutoPickConfig>('/api/settings/auto-pick', token, {
     method: 'PUT',
     body: JSON.stringify(cfg),
+  });
+}
+
+export function listPerformance(token: string, limit = 100): Promise<PerformanceListResponse> {
+  return apiFetch<PerformanceListResponse>(`/api/performance?limit=${limit}`, token);
+}
+
+export function createPerformance(
+  token: string,
+  payload: {
+    content_item_id?: number | null;
+    product_title: string;
+    platform: PerformancePlatform;
+    hook_note?: string;
+    views: number;
+    clicks: number;
+    orders: number;
+    commission_idr: number;
+    recorded_date?: string;
+  },
+): Promise<PerformanceLog> {
+  return apiFetch<PerformanceLog>('/api/performance', token, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function importPerformanceCsv(
+  token: string,
+  csv: string,
+): Promise<{ inserted: number; skipped: number; errors: string[] }> {
+  return apiFetch('/api/performance/import', token, {
+    method: 'POST',
+    body: JSON.stringify({ csv, source: 'csv' }),
+  });
+}
+
+export function deletePerformance(
+  token: string,
+  id: number,
+): Promise<{ deleted: boolean; id: number }> {
+  return apiFetch(`/api/performance/${id}`, token, {
+    method: 'DELETE',
   });
 }
 

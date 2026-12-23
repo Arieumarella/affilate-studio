@@ -44,13 +44,15 @@ export function renderGeminiPrompt(
     platform: string;
     shopName: string;
     physicalNotes?: string;
+    performanceMemory?: string;
   },
 ): string {
   return template
     .replaceAll('{{PRODUCT_TITLE}}', params.productTitle || 'Produk')
     .replaceAll('{{PLATFORM}}', (params.platform || 'shopee').toUpperCase())
     .replaceAll('{{SHOP_NAME}}', params.shopName || 'Toko')
-    .replaceAll('{{PHYSICAL_NOTES}}', params.physicalNotes || '-');
+    .replaceAll('{{PHYSICAL_NOTES}}', params.physicalNotes || '-')
+    .replaceAll('{{PERFORMANCE_MEMORY}}', params.performanceMemory?.trim() || '-');
 }
 
 export function extractJsonObject(rawText: string): Record<string, unknown> | null {
@@ -188,11 +190,17 @@ export class GeminiWebApiAdapter {
       path.join(workDir, `ref_item_${itemId}`),
     );
 
+    const perfSummary =
+      typeof ctx.api.getPerformanceSummary === 'function'
+        ? await ctx.api.getPerformanceSummary()
+        : { total_logs: 0, prompt_context: '' };
+
     const template = loadPromptTemplate(ctx.config.configDir);
     const basePrompt = renderGeminiPrompt(template, {
       productTitle: itemCtx.product_title,
       platform: itemCtx.primary_listing?.platform || 'shopee',
       shopName: itemCtx.primary_listing?.shop_name || 'Toko',
+      performanceMemory: perfSummary.prompt_context,
     });
 
     const promptFile = path.join(workDir, `gemini_prompt_${job.id}.txt`);

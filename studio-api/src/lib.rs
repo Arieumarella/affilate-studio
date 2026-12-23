@@ -35,6 +35,19 @@ pub fn build_router(state: AppState) -> Router {
             get(routes::settings::get_auto_pick_settings)
                 .put(routes::settings::update_auto_pick_settings),
         )
+        .route(
+            "/api/performance",
+            get(routes::performance::list_performance)
+                .post(routes::performance::create_performance),
+        )
+        .route(
+            "/api/performance/import",
+            post(routes::performance::import_performance),
+        )
+        .route(
+            "/api/performance/{id}",
+            axum::routing::delete(routes::performance::delete_performance),
+        )
         .route("/api/worker/status", get(routes::worker::worker_status))
         .route("/api/worker/control", post(routes::worker::worker_control))
         // Worker endpoints
@@ -58,6 +71,10 @@ pub fn build_router(state: AppState) -> Router {
         .route(
             "/api/worker/media/{id}",
             get(routes::media::serve_worker_media),
+        )
+        .route(
+            "/api/worker/performance-summary",
+            get(routes::performance::worker_performance_summary),
         )
         .route(
             "/api/worker/complete",

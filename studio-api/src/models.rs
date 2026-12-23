@@ -172,3 +172,41 @@ pub struct QueueCountsDto {
     pub research_incomplete: i64,
     pub render_failed: i64,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PerformanceLogDto {
+    pub id: i64,
+    pub content_item_id: Option<i64>,
+    pub product_title: String,
+    pub platform: String,
+    pub hook_note: Option<String>,
+    pub views: i64,
+    pub clicks: i64,
+    pub orders: i64,
+    pub commission_idr: f64,
+    pub recorded_date: String,
+    pub source: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PerformanceTopItemDto {
+    pub product_title: String,
+    pub platform: String,
+    pub hook_note: Option<String>,
+    pub views: i64,
+    pub clicks: i64,
+    pub orders: i64,
+    pub commission_idr: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PerformanceSummaryDto {
+    pub total_logs: i64,
+    pub total_views: i64,
+    pub total_clicks: i64,
+    pub total_orders: i64,
+    pub total_commission_idr: f64,
+    pub top_items: Vec<PerformanceTopItemDto>,
+    pub prompt_context: String,
+}

@@ -163,3 +163,50 @@ export interface StudioEvent {
   data: Record<string, unknown>;
   ts: string;
 }
+
+export type PerformancePlatform =
+  | 'tiktok'
+  | 'shopee'
+  | 'ig_reels'
+  | 'yt_shorts'
+  | 'other';
+
+export interface PerformanceLog {
+  id: number;
+  content_item_id: number | null;
+  product_title: string;
+  platform: PerformancePlatform | string;
+  hook_note: string | null;
+  views: number;
+  clicks: number;
+  orders: number;
+  commission_idr: number;
+  recorded_date: string;
+  source: string;
+  created_at: string;
+}
+
+export interface PerformanceTopItem {
+  product_title: string;
+  platform: string;
+  hook_note: string | null;
+  views: number;
+  clicks: number;
+  orders: number;
+  commission_idr: number;
+}
+
+export interface PerformanceSummary {
+  total_logs: number;
+  total_views: number;
+  total_clicks: number;
+  total_orders: number;
+  total_commission_idr: number;
+  top_items: PerformanceTopItem[];
+  prompt_context: string;
+}
+
+export interface PerformanceListResponse {
+  logs: PerformanceLog[];
+  summary: PerformanceSummary;
+}

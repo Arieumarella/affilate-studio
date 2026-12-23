@@ -184,6 +184,24 @@ CREATE TABLE IF NOT EXISTS events_log (
 CREATE INDEX IF NOT EXISTS idx_events_log_item
     ON events_log(content_item_id, created_at DESC);
 
+CREATE TABLE IF NOT EXISTS performance_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    content_item_id INTEGER REFERENCES content_items(id) ON DELETE SET NULL,
+    product_title TEXT NOT NULL,
+    platform TEXT NOT NULL CHECK(platform IN ('tiktok', 'shopee', 'ig_reels', 'yt_shorts', 'other')) DEFAULT 'shopee',
+    hook_note TEXT,
+    views INTEGER NOT NULL DEFAULT 0,
+    clicks INTEGER NOT NULL DEFAULT 0,
+    orders INTEGER NOT NULL DEFAULT 0,
+    commission_idr REAL NOT NULL DEFAULT 0,
+    recorded_date TEXT NOT NULL DEFAULT (date('now')),
+    source TEXT NOT NULL CHECK(source IN ('manual', 'csv', 'email_digest', 'hermes')) DEFAULT 'manual',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_performance_logs_date
+    ON performance_logs(recorded_date DESC, id DESC);
+
 INSERT OR IGNORE INTO workers (id, status, max_jobs_per_run)
 VALUES ('default', 'OFFLINE', 3);
 

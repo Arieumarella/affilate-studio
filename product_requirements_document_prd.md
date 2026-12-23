@@ -76,6 +76,11 @@
 - Pengaturan `auto_pick_config` langsung tersimpan ke SQLite STB via `GET/PUT /api/settings/auto-pick`.
 - Template prompt Gemini disimpan di `worker-windows/config/gemini_prompt_template.txt`. *(Pencatatan manual performa/komisi produk direncanakan pasca-MVP.)*
 
+### 5.6. Memori Performa Closed-Loop (Selesai)
+- Tab **Performa** menyimpan hasil tayangan, klik, order, komisi (Rp), dan catatan hook ke tabel `performance_logs` (input cepat manual, dropdown tautan ke item video studio, serta impor CSV mingguan koma/titik koma).
+- Menampilkan KPI total, **Top 5 produk & hook paling cuan**, serta kotak **Memori AI** yang otomatis disuntikkan ke **Gemini Web Pro** (`GET /api/worker/performance-summary`) agar hook/angle skrip berikutnya makin tajam.
+- Kolom `source` sudah mendukung `'manual'`, `'csv'`, `'email_digest'`, dan `'hermes'` untuk integrasi pembaca laporan Gmail/Hermes di masa depan.
+
 ## 6. Non-Functional Requirements & Batasan
 - **Keamanan:** Server Rust wajib mengikat hanya ke `127.0.0.1:<PORT>` (template default `8787`, STB aktif saat ini memakai port kosong non-bentrok `8788`). Trafik publik melewati **Cloudflare Tunnel** (dan opsional **Cloudflare Access**: Email OTP untuk dashboard + Service Token untuk `/api/worker/*`). Endpoint worker selalu wajib `Bearer WORKER_TOKEN` (perbandingan *constant-time*).
 - **Pengaman Kredit Flow:** Adapter `gflow-cli` mendukung `--max-credits`, auto-retry aman hanya bila `"nothing was clicked or submitted"` (0 kredit), dan `[NO_RETRY]` bila `charged=maybe` ambigu.

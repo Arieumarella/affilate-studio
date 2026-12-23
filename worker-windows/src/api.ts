@@ -160,6 +160,29 @@ export class StudioApiClient {
     return (await resp.json()) as ItemContextResponse;
   }
 
+  async getPerformanceSummary(): Promise<{ total_logs: number; prompt_context: string }> {
+    const url = `${this.cfg.studioApiUrl}/api/worker/performance-summary`;
+    try {
+      const resp = await fetch(url, {
+        method: 'GET',
+        headers: this.authHeaders(),
+      });
+      if (!resp.ok) {
+        return { total_logs: 0, prompt_context: '' };
+      }
+      const data = (await resp.json()) as {
+        total_logs?: number;
+        prompt_context?: string;
+      };
+      return {
+        total_logs: Number(data.total_logs || 0),
+        prompt_context: String(data.prompt_context || ''),
+      };
+    } catch {
+      return { total_logs: 0, prompt_context: '' };
+    }
+  }
+
   async downloadRefImage(itemId: number, destPath: string): Promise<string> {
     const url = `${this.cfg.studioApiUrl}/api/worker/media/${itemId}?kind=ref`;
     const resp = await fetch(url, {

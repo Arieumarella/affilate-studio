@@ -62,6 +62,7 @@ affilate-studio/
 │   │       ├── keywords.rs
 │   │       ├── items.rs
 │   │       ├── media.rs         # Admin & worker media route (Range 206, anti traversal)
+│   │       ├── performance.rs   # performance_logs CRUD, CSV/JSON import, summary prompt_context
 │   │       ├── settings.rs
 │   │       ├── static_ui.rs     # rust-embed ../studio-web/dist
 │   │       └── worker.rs        # heartbeat, claim, candidates, context, complete
@@ -151,6 +152,8 @@ PRAGMA busy_timeout = 5000;
 10. **`worker_jobs`**: `id`, `content_item_id`, `keyword_id`, `job_type` (`research|gemini_prompt|flow_render|upload`), `status` (`PENDING|LOCKED|DONE|FAILED|CANCELLED`), `worker_id`, `payload_json`, `error_message`, `attempts`, `locked_at`, `created_at`.
 11. **`events_log`**: `id`, `content_item_id`, `actor`, `action`, `detail_json`, `created_at`.
 
+12. **`performance_logs`**: `id`, `content_item_id` (nullable FK), `product_title`, `platform` (`tiktok|shopee|ig_reels|yt_shorts|other`), `hook_note`, `views`, `clicks`, `orders`, `commission_idr`, `recorded_date`, `source` (`manual|csv|email_digest|hermes`), `created_at`. Index: `(recorded_date DESC, id DESC)`.
+
 ## 4. Algoritma Auto-Pick Toko & Foto (`studio-api/src/scoring.rs`)
 - **Parser angka Indonesia:** `"1,2 rb"` / `"1.2K"` → `1200`, `"3,5 jt"` / `"3.5M"` → `3500000`, `"12.400"` → `12400`, `"10rb+ terjual"` → `10000`.
 - **Filter gugur (via `auto_pick_config`):** affiliate aktif, `commission_pct >= 5.0`, `rating_snapshot >= 4.6`, `shop_rating_snapshot >= 4.7` (bila ada), `review_count_snapshot >= 30`, `stock_ok == 1`, tidak dalam `cooldown_until`, bebas kata terlarang.
@@ -203,6 +206,8 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - `GET /api/items?status=...`, `GET/PATCH /api/items/{id}` — Admin.
 - `POST /api/items/{id}/action` — Admin, transisi atomik (`BEGIN IMMEDIATE`, `WHERE status = 'PENDING_QC'`, `409 Conflict` bila dobel): `approve`, `regen` (`from_scene_no`, `review_note`, tandai `STALE`), `reject` (`reason`, `cooldown_days`, hapus media).
 - `GET /api/media/{id}?kind=video|ref|thumb` — Admin, HTTP `Range` (`206`), `Cache-Control: private`, anti path traversal.
+- `GET/POST /api/performance`, `POST /api/performance/import`, `DELETE /api/performance/{id}` — Admin, kelola log performa manual / impor CSV/JSON (koma/titik koma) & ringkasan Top 5 + `prompt_context`.
+- `GET /api/worker/performance-summary` — Worker (`WORKER_TOKEN`), ambil ringkasan `prompt_context` performa historis untuk disuntikkan ke `{{PERFORMANCE_MEMORY}}` pada Gemini Web Pro / Hermes.
 - `GET/PUT /api/settings/auto-pick` — Admin.
 - `GET /api/worker/status` & `POST /api/worker/control` (`START_BATCH|RESUME|STOP_GRACEFUL|STOP_NOW`) — Admin.
 - `POST /api/worker/heartbeat` — Worker, lapor status & terima/hapus `desired_action` atomik.
@@ -214,6 +219,6 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - `POST /api/worker/complete` — Worker (`DefaultBodyLimit` **`50 MB`**), unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.
 
 ## 8. Target Build & Deployment
-- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.24 MB`, `v0.2.0`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
+- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.41 MB`, SHA256 `c02dd627...`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
 - **Laptop Istri (ZIP):** `powershell -ExecutionPolicy Bypass -File deploy\pack-worker-zip.ps1` → `dist-packages\affiliate-worker-windows.zip` (berisi `package.json`, `package-lock.json`, `dist/`, `scripts/` tanpa `.pyc`, `config/` tanpa `worker.env`/`.env`/`gemini_cookies.json`, `start-worker.bat`, `login-gemini.bat`, `login-gflow.bat`, `login-sekali.bat`). Di laptop istri: `npm ci --omit=dev` + `uv tool install gflow-cli` + `login-gflow.bat` sekali + `login-gemini.bat` sekali + `start-worker.bat` harian.
 - **GitHub:** `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, tag `v0.1.0`, `v0.1.1`, `v0.2.0`).
