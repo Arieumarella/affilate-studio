@@ -207,8 +207,11 @@ function assertGflowSuccess(res: GflowRunResult, label: string): GflowCommandOut
       res.stdout.trim() ||
       '';
     const shortDetail = detail.length > 600 ? detail.slice(-600) : detail;
+    const audioHint = detail.toUpperCase().includes('PUBLIC_ERROR_AUDIO_FILTERED')
+      ? ' Tip: filter audio Flow terpicu (hapus kata speech/voice/music/audio/talking di prompt lalu Regen).'
+      : '';
     throw new Error(
-      `[NO_RETRY] ${label} timeout/ambigu di Google Flow (charged=maybe, operation_id=${op}).${shortDetail ? ` Detail: ${shortDetail}` : ''} Cek riwayat Flow dulu agar kredit tidak terpotong dua kali.`,
+      `[NO_RETRY] ${label} timeout/ambigu di Google Flow (charged=maybe, operation_id=${op}).${shortDetail ? ` Detail: ${shortDetail}` : ''}${audioHint} Cek riwayat Flow dulu agar kredit tidak terpotong dua kali.`,
     );
   }
 

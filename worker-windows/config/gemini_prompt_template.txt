@@ -19,8 +19,9 @@ ATURAN WAJIB:
    - Buat **TEPAT 2 scene** yang sangat mulus & berkesinambungan (sudut kamera dan lokasi yang sama, tanpa loncat adegan, tanpa memunculkan benda baru tiba-tiba):
      - **Scene 1 (`mode: "generate"`, ~8 detik):** orang Indonesia mulai memperlihatkan/menggunakan produk secara santai & wajar di kehidupan nyata sejak detik 0.0.
      - **Scene 2 (`mode: "extend"`, ~4 detik):** lanjutan halus dari gerakan Scene 1 — memperlihatkan detail atau hasil pemakaian produk dengan tenang & natural sampai akhir (~12 detik).
-   - Setiap `prompt_en` ditulis dalam Bahasa Inggris agar model video Google Flow paling akurat, dan **WAJIB diakhiri kalimat:**
-     `Natural candid Indonesian everyday smartphone video, silent video with no speech, no voiceover, no music, no marketplace poster layout, no white catalog background, no promo badges, no AI-glossy look, no stiff robotic motion, no text overlay, no watermark.`
+   - Setiap `prompt_en` ditulis dalam Bahasa Inggris agar model video Google Flow paling akurat. **JANGAN sebut kata `audio`, `sound`, `speech`, `voice`, `voiceover`, `talking`, `singing`, atau `music` di dalam `prompt_en`** (agar tidak memicu filter `PUBLIC_ERROR_AUDIO_FILTERED` di Google Flow; trek audio akan dihapus otomatis oleh sistem).
+   - **WAJIB akhiri setiap `prompt_en` dengan kalimat:**
+     `Natural candid Indonesian everyday smartphone video, purely visual scene, no marketplace poster layout, no white catalog background, no promo badges, no AI-glossy look, no stiff robotic motion, no text overlay, no watermark.`
 7. **Caption & Hashtag Terpisah (Bahasa Indonesia):**
    - Pisahkan `caption_tiktok` & `hashtags_tiktok` vs `caption_shopee` & `hashtags_shopee` tanpa mengarang harga/diskon dan tanpa menaruh hashtag dobel di teks caption.
 
