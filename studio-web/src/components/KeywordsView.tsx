@@ -24,6 +24,7 @@ export interface EnqueueResult {
   created_items: number[];
   created_jobs: number[];
   skipped: Array<{ candidate_id: number; title?: string; reason: string }>;
+  autoStartMessage?: string;
 }
 
 interface InlineFeedback {
@@ -203,9 +204,10 @@ export function KeywordsView({
         setSelections({});
         setFeedback({
           kind: 'ok',
-          title: `${res.created_jobs.length} video berhasil masuk antrean!`,
+          title: `${res.created_jobs.length} video masuk antrean & langsung diproses!`,
           details: [
-            'Lanjut buka tab Overview lalu klik "Jalankan Worker Browser" untuk mulai produksi.',
+            res.autoStartMessage ||
+              'Perintah mulai sudah dikirim ke worker. Pantau progresnya di tab Overview.',
           ],
         });
       } else if (res.created_jobs.length > 0 && res.skipped.length > 0) {
@@ -219,7 +221,9 @@ export function KeywordsView({
         setFeedback({
           kind: 'warn',
           title: `${res.created_jobs.length} video masuk antrean, ${res.skipped.length} produk dilewati.`,
-          details: skippedDetails,
+          details: res.autoStartMessage
+            ? [res.autoStartMessage, ...skippedDetails]
+            : skippedDetails,
         });
       } else {
         // Keep checkboxes intact so user sees which item failed and why
@@ -302,7 +306,7 @@ export function KeywordsView({
               ) : (
                 <Play className="h-3.5 w-3.5" />
               )}
-              {enqueueing ? 'Mengantrekan...' : `Buat ${totalVideos} Video`}
+              {enqueueing ? 'Mengantrekan & Mulai...' : `Buat ${totalVideos} Video & Mulai`}
             </button>
           </div>
         </div>

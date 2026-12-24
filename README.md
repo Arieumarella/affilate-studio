@@ -7,7 +7,7 @@ Internal single-user web app to automate short vertical (9:16) affiliate video w
 | Milestone | Scope | Status |
 | :--- | :--- | :--- |
 | **1** | `studio-api/` (Rust Axum + SQLite WAL + `scoring.rs` + `50 MB` upload + `candidate_pool` / pilih manual + multi-video + prioritas klaim `flow_render → gemini_prompt → research` + `max_jobs 1–30`) | **Done** (`21/21` `cargo test` passed) |
-| **2** | `studio-web/` (React 18 + Vite 6 + Tailwind v4 + **Pilih Produk Lolos Filter** + **lightbox preview foto** + banner error/sukses inline di tab **Riset** + tab **Performa** & **Panduan**, embedded via `rust-embed`) | **Done** (`vite build` + embedded UI test passed) |
+| **2** | `studio-web/` (React 18 + Vite 6 + Tailwind v4 + **Pilih Produk Lolos Filter** + **lightbox preview foto** + **1-klik `Buat N Video & Mulai`** auto-start worker + banner error/sukses inline di tab **Riset**, embedded via `rust-embed`) | **Done** (`vite build` + embedded UI test passed) |
 | **3** | `worker-windows/` (`daemon.ts`, `media.ts`, `mock.ts`, `lock.ts`, `browser.ts` mode `cdp`, `.bat` launchers, `capture.ts` dev tool) | **Done** (E2E smoke test + FFmpeg verified) |
 | **4a** | **Shopee Affiliate ID** (`shopee-collector/` MV3 v0.3.2 — Auto-Sync ke `candidate_pool`, filter wajib **komisi ≥ 10% + KOMISI XTRA + terjual ≥ 100**, dedup `item_id`, user pilih manual + `1–5` video/produk) | **Done & verified** on 97 real items (0 CAPTCHA) |
 | **4b** | `tiktok_affiliate.ts` (TikTok Shop Affiliate ID research adapter) | **Pending** (waiting capture / F12 selectors) |
@@ -17,7 +17,7 @@ Internal single-user web app to automate short vertical (9:16) affiliate video w
 | **6** | Packaging (`deploy/build-stb-arm64.ps1` → `release/stb/` `7.68 MB` via `git pull`, `deploy/pack-worker-zip.ps1`, `systemd`) | **Done** (binary ARM64 terbaru di `release/stb/`, Worker ZIP bersih) |
 
 ## Architecture (3 Devices)
-- **STB #1 (ARM64):** Single static Rust binary `studio-api` (`7.68 MB`, SHA256 `d2fe468b...` in `release/stb/`, Axum + SQLite WAL + embedded UI) bound to loopback (`127.0.0.1:<PORT>`, deployed on `8788`, template default `8787`) behind Cloudflare Tunnel (`cloudflared`). Update via `git pull` (no manual GitHub Release upload).
+- **STB #1 (ARM64):** Single static Rust binary `studio-api` (`7.68 MB`, SHA256 `9af34c5a...` in `release/stb/`, Axum + SQLite WAL + embedded UI) bound to loopback (`127.0.0.1:<PORT>`, deployed on `8788`, template default `8787`) behind Cloudflare Tunnel (`cloudflared`). Update via `git pull` (no manual GitHub Release upload).
 - **Windows Worker Laptop (`C:\affiliate-worker`):** `worker-windows/` (`node dist\daemon.js`), **`gemini-webapi`** via `uv` (`scripts/gemini_bridge.py`, zero-F12 login `login-gemini.bat`), **`gflow-cli` v0.120.0** (via `uv`), FFmpeg preview encoder, isolated profiles (`chrome_profile` & `gflow_home`). Supports **`WORKER_MODE=hybrid`** (mock riset/Gemini + real Flow) and **`WORKER_MODE=pro`** (mock riset / Shopee Auto-Sync + **real Gemini Web Pro** + **real Google Flow**).
 - **Phone / Browser:** Responsive dashboard & Meja QC (`Approve` / `Regen` / `Reject`).
 

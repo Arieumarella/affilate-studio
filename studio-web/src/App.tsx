@@ -561,9 +561,40 @@ export default function App() {
             onAddKeyword={handleAddKeyword}
             onEnqueueCandidates={async (selected) => {
               const res = await enqueueCandidates(token, selected);
+              let autoStartMessage: string | undefined;
+
+              if (res.created_jobs.length > 0) {
+                const wStatus = (worker?.status ?? 'OFFLINE').toUpperCase();
+                const existingNeeded =
+                  (worker?.queues.drafted ?? 0) * 2 + (worker?.queues.rendering ?? 0);
+                const maxJobs = Math.min(
+                  30,
+                  Math.max(1, existingNeeded + res.created_jobs.length * 2),
+                );
+
+                if (wStatus === 'IDLE_STANDBY' || wStatus === 'OFFLINE') {
+                  try {
+                    await controlWorker(token, 'START_BATCH', maxJobs);
+                    autoStartMessage =
+                      wStatus === 'IDLE_STANDBY'
+                        ? `Worker langsung dijalankan otomatis (Max job = ${maxJobs}). Pantau progres di Overview.`
+                        : `Perintah mulai sudah disiapkan (Max job = ${maxJobs}). Nyalakan start-worker.bat di laptop istri supaya langsung jalan.`;
+                  } catch (err) {
+                    autoStartMessage = `Video sudah masuk antrean, tetapi gagal memicu worker otomatis: ${
+                      err instanceof Error ? err.message : 'cek Overview'
+                    }.`;
+                  }
+                } else if (wStatus === 'PAUSED_AUTH' || wStatus === 'PAUSED_ERROR') {
+                  autoStartMessage = `Worker sedang dijeda (${wStatus}). Buka Overview untuk menyelesaikan lalu klik Lanjutkan.`;
+                } else {
+                  autoStartMessage =
+                    'Worker sedang aktif berjalan — pantau progres batch di tab Overview.';
+                }
+              }
+
               if (res.created_jobs.length > 0 && res.skipped.length === 0) {
                 notify(
-                  `${res.created_jobs.length} video masuk antrean! Buka Overview lalu klik "Jalankan Worker Browser" (Max job = ${Math.min(30, res.created_jobs.length * 2)}).`,
+                  `${res.created_jobs.length} video masuk antrean! ${autoStartMessage ?? ''}`.trim(),
                 );
               } else if (res.created_jobs.length > 0) {
                 notify(
@@ -575,7 +606,7 @@ export default function App() {
                 notify(`Gagal mengantrekan video: ${reason}`, 'err');
               }
               await refreshAll();
-              return res;
+              return { ...res, autoStartMessage };
             }}
             onDeleteCandidate={async (id) => {
               await deleteCandidate(token, id);
