@@ -159,7 +159,8 @@ export function itemAction(
   payload:
     | { action: 'approve' }
     | { action: 'regen'; from_scene_no: number; review_note: string }
-    | { action: 'reject'; reason: string; cooldown_days: number },
+    | { action: 'reject'; reason: string; cooldown_days: number }
+    | { action: 'cancel' },
 ): Promise<Record<string, unknown>> {
   return apiFetch(`/api/items/${id}/action`, token, {
     method: 'POST',

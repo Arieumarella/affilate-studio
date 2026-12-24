@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   BookOpen,
   Clapperboard,
+  Clock,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -201,11 +202,20 @@ export default function App() {
     payload:
       | { action: 'approve' }
       | { action: 'regen'; from_scene_no: number; review_note: string }
-      | { action: 'reject'; reason: string; cooldown_days: number },
+      | { action: 'reject'; reason: string; cooldown_days: number }
+      | { action: 'cancel' },
   ) => {
     try {
       await itemAction(token, itemId, payload);
-      notify(`Aksi ${payload.action.toUpperCase()} untuk item #${itemId} berhasil.`);
+      if (payload.action === 'regen') {
+        notify(
+          `Item #${itemId} masuk antrean Regen. Buka Overview lalu klik "Jalankan Worker Browser" untuk mulai render ulang.`,
+        );
+      } else if (payload.action === 'cancel') {
+        notify(`Item #${itemId} dibatalkan dari antrean.`);
+      } else {
+        notify(`Aksi ${payload.action.toUpperCase()} untuk item #${itemId} berhasil.`);
+      }
       await refreshAll();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
@@ -346,39 +356,69 @@ export default function App() {
 
         {!initialLoading && tab === 'overview' && (
           <div className="space-y-4">
-            {/* Active Processing List */}
-            {items.filter((i) => ['DRAFTED', 'RENDERING'].includes(i.status.toUpperCase())).length > 0 && (
-              <Card className="p-4">
-                <div className="mb-2 flex items-center gap-2">
-                  <Spinner className="h-4 w-4 text-sky-600" />
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    Sedang dalam Antrean / Proses Produksi
-                  </h2>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {items
-                    .filter((i) => ['DRAFTED', 'RENDERING'].includes(i.status.toUpperCase()))
-                    .map((it) => (
+            {/* Active / Waiting Queue List (honestly synced with worker status!) */}
+            {items.filter((i) => ['DRAFTED', 'RENDERING'].includes(i.status.toUpperCase())).length > 0 && (() => {
+              const workerActive = ['RUNNING', 'STARTING', 'STOPPING'].includes(
+                (worker?.status ?? 'OFFLINE').toUpperCase(),
+              );
+              const queuedItems = items.filter((i) =>
+                ['DRAFTED', 'RENDERING'].includes(i.status.toUpperCase()),
+              );
+              return (
+                <Card className="p-4">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {workerActive ? (
+                        <Spinner className="h-4 w-4 text-sky-600" />
+                      ) : (
+                        <Clock className="h-4 w-4 text-amber-600" />
+                      )}
+                      <div>
+                        <h2 className="text-sm font-semibold text-slate-900">
+                          {workerActive
+                            ? `Sedang Diproses Worker (${queuedItems.length})`
+                            : `Menunggu Worker Dijalankan (${queuedItems.length})`}
+                        </h2>
+                        <p className="text-[11px] text-slate-500">
+                          {workerActive
+                            ? 'Worker sedang aktif memproses antrean di bawah ini.'
+                            : 'Worker saat ini diam (IDLE/OFFLINE). Klik "Jalankan Worker Browser" di atas untuk memproses — atau klik Batalkan bila item lama sudah tidak dipakai.'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {queuedItems.map((it) => (
                       <div
                         key={it.id}
                         className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="truncate font-semibold text-slate-900">
                             {it.product_title}
                           </div>
                           <div className="text-[11px] text-slate-500">
                             {it.status.toUpperCase() === 'DRAFTED'
-                              ? 'Menunggu / proses penulisan skrip & voiceover oleh Gemini Helium PRO'
-                              : 'Proses render video 8–10s (Google Flow r2v) + tempel subtitle/voiceover'}
+                              ? 'Antre skrip Gemini Helium PRO (2 scene natural bisu 10–15s)'
+                              : 'Antre / render video Google Flow (10–15s bisu tanpa hook)'}
                           </div>
                         </div>
-                        <StatusBadge status={it.status} />
+                        <div className="flex items-center gap-2">
+                          <StatusBadge status={it.status} />
+                          <button
+                            type="button"
+                            onClick={() => handleItemAction(it.id, { action: 'cancel' })}
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-50"
+                          >
+                            Batalkan
+                          </button>
+                        </div>
                       </div>
                     ))}
-                </div>
-              </Card>
-            )}
+                  </div>
+                </Card>
+              );
+            })()}
 
             <div className="grid gap-4 lg:grid-cols-2">
               <Card className="p-4">

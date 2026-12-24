@@ -186,9 +186,9 @@ pub async fn item_action(
     require_admin(&headers, &state.config)?;
 
     let action = req.action.trim().to_lowercase();
-    if !matches!(action.as_str(), "approve" | "regen" | "reject") {
+    if !matches!(action.as_str(), "approve" | "regen" | "reject" | "cancel") {
         return Err(AppError::BadRequest(
-            "action harus salah satu dari: approve, regen, reject".to_string(),
+            "action harus salah satu dari: approve, regen, reject, cancel".to_string(),
         ));
     }
 
@@ -210,7 +210,13 @@ pub async fn item_action(
                 return Err(AppError::NotFound(format!("content_item {id} tidak ditemukan")));
             };
 
-            if status != "PENDING_QC" {
+            if action_for_tx == "cancel" {
+                if !matches!(status.as_str(), "DRAFTED" | "RENDERING") {
+                    return Err(AppError::Conflict(format!(
+                        "Hanya item DRAFTED/RENDERING yang bisa dibatalkan (status saat ini: {status})"
+                    )));
+                }
+            } else if status != "PENDING_QC" {
                 return Err(AppError::Conflict(format!(
                     "Item {id} tidak dalam status PENDING_QC (status saat ini: {status})"
                 )));
@@ -218,6 +224,24 @@ pub async fn item_action(
 
             let mut delete_list = Vec::new();
             let payload = match action_for_tx.as_str() {
+                "cancel" => {
+                    tx.execute(
+                        "UPDATE worker_jobs
+                         SET status = 'CANCELLED', error_message = 'Dibatalkan oleh admin'
+                         WHERE content_item_id = ?1 AND status = 'PENDING'",
+                        [id],
+                    )?;
+                    tx.execute(
+                        "UPDATE content_items
+                         SET status = 'RENDER_FAILED',
+                             reject_reason = 'Dibatalkan manual dari antrean',
+                             updated_at = datetime('now')
+                         WHERE id = ?1",
+                        [id],
+                    )?;
+                    log_event(tx, Some(id), "admin", "queue_cancel", json!({ "item_id": id }))?;
+                    json!({ "item_id": id, "status": "RENDER_FAILED" })
+                }
                 "approve" => {
                     let changed = tx.execute(
                         "UPDATE content_items

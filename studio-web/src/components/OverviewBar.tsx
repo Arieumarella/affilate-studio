@@ -85,8 +85,8 @@ export function OverviewBar({
   const activeStage = !activeItem
     ? 'Menunggu/memeriksa antrean job di STB...'
     : activeItem.status.toUpperCase() === 'DRAFTED'
-      ? `Tahap 2/3 — Gemini Helium PRO sedang membaca foto & menulis skrip (${activeItem.product_title})`
-      : `Tahap 3/3 — Google Flow r2v merender video 8–10s + tempel voiceover/subtitle (${activeItem.product_title})`;
+      ? `Tahap 2/3 — Gemini Helium PRO sedang membaca foto & menulis 2 scene (${activeItem.product_title})`
+      : `Tahap 3/3 — Google Flow merender video bisu natural 10–15s (${activeItem.product_title})`;
 
   const activeStageIdx = !activeItem
     ? 0
@@ -145,7 +145,7 @@ export function OverviewBar({
     },
   ];
 
-  const stepper = ['Riset / Foto Asli', 'Gemini Pro (Skrip)', 'Flow r2v + VO', 'Meja QC'];
+  const stepper = ['Riset / Foto Asli', 'Gemini Pro (Skrip)', 'Flow 10–15s (Bisu)', 'Meja QC'];
 
   return (
     <div className="space-y-4">
@@ -289,7 +289,7 @@ export function OverviewBar({
                 <div>
                   <div className="text-xs font-semibold text-sky-950">{activeStage}</div>
                   <p className="mt-0.5 text-[11px] text-sky-800">
-                    Perkiraan waktu: Gemini Pro ±1–2 menit, Google Flow r2v + voiceover ±1–3 menit.
+                    Perkiraan waktu: Gemini Pro ±1–2 menit, Google Flow 10–15s ±2–4 menit.
                     Biarkan jendela <code>start-worker.bat</code> tetap terbuka di laptop.
                   </p>
                 </div>

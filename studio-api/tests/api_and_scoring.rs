@@ -1336,3 +1336,54 @@ fn test_new_product_filter_xtra_10pct_and_sold() {
     assert!(!studio_api::scoring::check_eligibility(&make(12.0, false, 150), &cfg).is_empty());
     assert!(!studio_api::scoring::check_eligibility(&make(12.0, true, 50), &cfg).is_empty());
 }
+
+#[tokio::test]
+async fn test_cancel_action_clears_drafted_item_and_pending_jobs() {
+    let media_dir = temp_media_dir("cancel_item");
+    let state = test_state(media_dir.clone());
+    let app = build_router(state.clone());
+
+    let (item_id, job_id): (i64, i64) = state
+        .db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO products (fingerprint, source, title) VALUES ('fp-cn', 'shopee', 'Item Nyangkut')",
+                [],
+            )?;
+            let pid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status) VALUES (?1, 'DRAFTED')",
+                [pid],
+            )?;
+            let iid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO worker_jobs (content_item_id, job_type, status) VALUES (?1, 'gemini_prompt', 'PENDING')",
+                [iid],
+            )?;
+            Ok((iid, conn.last_insert_rowid()))
+        })
+        .await
+        .unwrap();
+
+    let (st, res) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/items/{item_id}/action"),
+        Some(ADMIN_TOKEN),
+        Some(json!({ "action": "cancel" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(res["status"], "RENDER_FAILED");
+
+    let job_status: String = state
+        .db
+        .with_conn(move |conn| {
+            Ok(conn.query_row("SELECT status FROM worker_jobs WHERE id = ?1", [job_id], |r| r.get(0))?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(job_status, "CANCELLED");
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}
