@@ -119,6 +119,15 @@ export function KeywordsView({
               <div>
                 Komisi ≥{' '}
                 <strong className="text-slate-900">{autoPick.min_commission_pct}%</strong>
+                {autoPick.require_commission_xtra && (
+                  <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-bold text-amber-800">
+                    XTRA
+                  </span>
+                )}
+              </div>
+              <div>
+                Terjual ≥{' '}
+                <strong className="text-slate-900">{autoPick.min_sold_total ?? 100}</strong>
               </div>
               <div>
                 Ulasan ≥{' '}

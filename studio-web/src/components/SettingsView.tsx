@@ -86,6 +86,25 @@ export function SettingsView({
             onChange={(v) => updateNum('min_commission_pct', v)}
           />
           <NumberField
+            label="Terjual Minimum (total/30hr)"
+            value={draft.min_sold_total ?? 100}
+            step="10"
+            onChange={(v) => updateNum('min_sold_total', v)}
+          />
+          <label className="flex items-center gap-2.5 self-end rounded-lg border border-slate-300 bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-800">
+            <input
+              type="checkbox"
+              checked={draft.require_commission_xtra ?? true}
+              onChange={(e) =>
+                setDraft((prev) =>
+                  prev ? { ...prev, require_commission_xtra: e.target.checked } : prev,
+                )
+              }
+              className="h-4 w-4 rounded accent-slate-900"
+            />
+            <span>Wajib label KOMISI XTRA</span>
+          </label>
+          <NumberField
             label="Rating Produk Minimum"
             value={draft.min_product_rating}
             step="0.05"

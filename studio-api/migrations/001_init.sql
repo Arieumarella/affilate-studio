@@ -206,4 +206,4 @@ INSERT OR IGNORE INTO workers (id, status, max_jobs_per_run)
 VALUES ('default', 'OFFLINE', 3);
 
 INSERT OR IGNORE INTO auto_pick_config (key, value_json)
-VALUES ('default', '{"min_commission_pct":5.0,"min_product_rating":4.6,"min_shop_rating":4.7,"min_review_count":30,"min_photo_short_side":600,"min_photo_quality":6.0,"bayesian_m":50.0,"bayesian_c":4.6,"weight_velocity":0.35,"weight_sold":0.25,"weight_trust":0.25,"weight_commission":0.15,"forbidden_keywords":["replika","kw","palsu","counterfeit","obat keras"]}');
+VALUES ('default', '{"min_commission_pct":10.0,"require_commission_xtra":true,"min_sold_total":100,"min_product_rating":4.6,"min_shop_rating":4.7,"min_review_count":30,"min_photo_short_side":600,"min_photo_quality":6.0,"bayesian_m":50.0,"bayesian_c":4.6,"weight_velocity":0.35,"weight_sold":0.25,"weight_trust":0.25,"weight_commission":0.15,"forbidden_keywords":["replika","kw","palsu","counterfeit","obat keras"]}');

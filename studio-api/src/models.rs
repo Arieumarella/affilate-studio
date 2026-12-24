@@ -4,6 +4,10 @@ use serde::{Deserialize, Serialize};
 #[serde(default)]
 pub struct AutoPickConfig {
     pub min_commission_pct: f64,
+    #[serde(default = "default_true")]
+    pub require_commission_xtra: bool,
+    #[serde(default = "default_min_sold_total")]
+    pub min_sold_total: i64,
     pub min_product_rating: f64,
     pub min_shop_rating: f64,
     pub min_review_count: i64,
@@ -21,7 +25,9 @@ pub struct AutoPickConfig {
 impl Default for AutoPickConfig {
     fn default() -> Self {
         Self {
-            min_commission_pct: 5.0,
+            min_commission_pct: 10.0,
+            require_commission_xtra: true,
+            min_sold_total: 100,
             min_product_rating: 4.6,
             min_shop_rating: 4.7,
             min_review_count: 30,
@@ -42,6 +48,14 @@ impl Default for AutoPickConfig {
             ],
         }
     }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_min_sold_total() -> i64 {
+    100
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

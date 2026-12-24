@@ -269,6 +269,18 @@ pub fn check_eligibility(c: &CandidateInput, cfg: &AutoPickConfig) -> Vec<String
             c.commission_pct, cfg.min_commission_pct
         ));
     }
+    if cfg.require_commission_xtra && !c.commission_xtra {
+        reasons.push("tidak memiliki label Komisi XTRA".to_string());
+    }
+    if cfg.min_sold_total > 0 {
+        let sold_best = c.sold_total.unwrap_or(0).max(c.sold_30d.unwrap_or(0));
+        if sold_best < cfg.min_sold_total {
+            reasons.push(format!(
+                "terjual {} < min {}",
+                sold_best, cfg.min_sold_total
+            ));
+        }
+    }
     if c.rating < cfg.min_product_rating {
         reasons.push(format!(
             "rating produk {:.2} < min {:.2}",

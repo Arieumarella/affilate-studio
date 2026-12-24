@@ -26,8 +26,11 @@ function setMsg(text, isErr = false) {
 }
 
 function isEligible(p) {
+  const sold = Math.max(Number(p.sold_total || 0), Number(p.sold_30d || 0));
   return (
-    p.commission_pct >= 5 &&
+    p.commission_pct >= 10 &&
+    Boolean(p.commission_xtra) &&
+    sold >= 100 &&
     p.rating >= 4.6 &&
     p.review_count >= 30 &&
     p.stock_ok !== false
@@ -127,7 +130,7 @@ function render(items) {
     title.textContent = p.title;
     const meta = document.createElement('div');
     meta.className = 'meta';
-    meta.textContent = `${formatRp(p.price)} | Komisi ${p.commission_pct}% (${formatRp(p.commission_snapshot)}) | 30hr: ${p.sold_30d ?? 0} | ★${p.rating} | ${p.image_urls?.length ?? 0} foto`;
+    meta.textContent = `${formatRp(p.price)} | Komisi ${p.commission_pct}%${p.commission_xtra ? ' XTRA' : ''} (${formatRp(p.commission_snapshot)}) | Terjual: ${p.sold_total ?? p.sold_30d ?? 0} | ★${p.rating} | ${p.image_urls?.length ?? 0} foto`;
     row.appendChild(title);
     row.appendChild(meta);
     listEl.appendChild(row);

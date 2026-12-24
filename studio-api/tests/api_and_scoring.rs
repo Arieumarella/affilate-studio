@@ -167,7 +167,7 @@ fn test_auto_pick_disqualification_and_scoring() {
             price: Some(35000.0),
             commission_snapshot: None,
             commission_pct: 15.0,
-            commission_xtra: false,
+            commission_xtra: true,
             affiliate_active: true,
             rating: 4.9,
             review_count: 500,
@@ -448,6 +448,7 @@ async fn test_full_pipeline_fallback_media_range_double_tap_and_regen() {
                     "product_url": "https://shop.tiktok.com/product/B",
                     "affiliate_url": "https://vt.tiktok.com/affB",
                     "commission_pct": 10.0,
+                    "commission_xtra": true,
                     "rating": 4.8,
                     "review_count_raw": "900",
                     "shop_rating": 4.85,
@@ -996,7 +997,7 @@ async fn test_shopee_import_auth_ssrf_and_auto_keyword() {
                 "affiliate_url": "https://shopee.co.id/universal-link/product/123/456",
                 "price": 58000,
                 "commission_snapshot": 4640,
-                "commission_pct": 8.0,
+                "commission_pct": 12.0,
                 "commission_xtra": true,
                 "affiliate_active": true,
                 "rating": 4.86,
@@ -1297,4 +1298,41 @@ async fn test_worker_multi_ref_media_and_voiceover_scene_prune() {
     assert_eq!(ctx["images"].as_array().unwrap().len(), 2);
 
     let _ = std::fs::remove_dir_all(&media_dir);
+}
+
+#[test]
+fn test_new_product_filter_xtra_10pct_and_sold() {
+    let cfg = AutoPickConfig::default();
+    assert_eq!(cfg.min_commission_pct, 10.0);
+    assert!(cfg.require_commission_xtra);
+    assert_eq!(cfg.min_sold_total, 100);
+
+    let make = |comm: f64, xtra: bool, sold_total: i64| CandidateInput {
+        platform: "shopee".into(),
+        shop_name: "Toko Indo".into(),
+        title: "Produk Test".into(),
+        category: None,
+        product_url: "https://shopee.co.id/product/1/2".into(),
+        affiliate_url: None,
+        price: Some(50000.0),
+        commission_snapshot: Some(5000.0),
+        commission_pct: comm,
+        commission_xtra: xtra,
+        affiliate_active: true,
+        rating: 4.8,
+        review_count: 100,
+        shop_rating: Some(4.9),
+        shop_badge: None,
+        sold_total: Some(sold_total),
+        sold_30d: Some(sold_total),
+        rank_position: Some(1),
+        stock_ok: true,
+        cooldown_active: false,
+        prev_snapshot: None,
+    };
+
+    assert!(studio_api::scoring::check_eligibility(&make(10.0, true, 150), &cfg).is_empty());
+    assert!(!studio_api::scoring::check_eligibility(&make(9.9, true, 150), &cfg).is_empty());
+    assert!(!studio_api::scoring::check_eligibility(&make(12.0, false, 150), &cfg).is_empty());
+    assert!(!studio_api::scoring::check_eligibility(&make(12.0, true, 50), &cfg).is_empty());
 }

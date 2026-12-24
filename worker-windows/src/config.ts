@@ -27,6 +27,7 @@ export interface WorkerConfig {
   gflowRenderMode: 'r2v' | 'i2v';
   gflowMaxRefs: number;
   gflowDuration: string;
+  gflowStripAudio: boolean;
   gflowMaxCredits: number | null;
   gflowExtendWithRef: boolean;
   gflowBrowserVisibility: 'auto' | 'headed' | 'headless';
@@ -130,8 +131,10 @@ export function loadConfig(): WorkerConfig {
     Math.max(1, Number.parseInt(process.env.GFLOW_MAX_REFS || '3', 10) || 3),
   );
   const gflowDuration = (process.env.GFLOW_DURATION || '').trim();
-  const voRaw = (process.env.ENABLE_ID_VOICEOVER || '1').trim().toLowerCase();
-  const enableIdVoiceover = voRaw !== '0' && voRaw !== 'false' && voRaw !== 'no';
+  const stripAudioRaw = (process.env.GFLOW_STRIP_AUDIO || '1').trim().toLowerCase();
+  const gflowStripAudio = stripAudioRaw !== '0' && stripAudioRaw !== 'false' && stripAudioRaw !== 'no';
+  const voRaw = (process.env.ENABLE_ID_VOICEOVER || '0').trim().toLowerCase();
+  const enableIdVoiceover = voRaw === '1' || voRaw === 'true' || voRaw === 'yes';
   const bgmVolRaw = Number.parseFloat(process.env.BGM_VOLUME || '0.08');
   const bgmVolume = Number.isFinite(bgmVolRaw) ? Math.min(0.5, Math.max(0, bgmVolRaw)) : 0.08;
 
@@ -164,6 +167,7 @@ export function loadConfig(): WorkerConfig {
     gflowRenderMode,
     gflowMaxRefs,
     gflowDuration,
+    gflowStripAudio,
     gflowMaxCredits,
     gflowExtendWithRef:
       (process.env.GFLOW_EXTEND_WITH_REF || '').trim() === '1' ||

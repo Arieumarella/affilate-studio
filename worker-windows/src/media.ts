@@ -22,8 +22,10 @@ export async function renderPreview720p(
   inputPath: string,
   outputPath: string,
   ffmpegPath = 'ffmpeg',
+  stripAudio = false,
 ): Promise<void> {
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  const audioArgs = stripAudio ? ['-an'] : ['-c:a', 'aac', '-b:a', '128k'];
   await execFileAsync(
     ffmpegPath,
     [
@@ -40,10 +42,7 @@ export async function renderPreview720p(
       '24',
       '-pix_fmt',
       'yuv420p',
-      '-c:a',
-      'aac',
-      '-b:a',
-      '128k',
+      ...audioArgs,
       '-movflags',
       '+faststart',
       outputPath,

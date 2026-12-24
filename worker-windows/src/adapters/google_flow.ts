@@ -384,6 +384,14 @@ export class GoogleFlowCliAdapter {
     );
 
     const sortedScenes = [...itemCtx.scenes].sort((a, b) => a.scene_no - b.scene_no);
+    // When omni-1.2* is explicitly configured with a 10-15s single-clip duration, skip extend scenes.
+    const durNum = Number.parseInt(ctx.config.gflowDuration || '', 10);
+    const singleClipLong =
+      ctx.config.gflowModel.toLowerCase().startsWith('omni-1.2') &&
+      Number.isFinite(durNum) &&
+      durNum >= 10 &&
+      durNum <= 15;
+    const scenesToRender = singleClipLong ? sortedScenes.slice(0, 1) : sortedScenes;
     let projectId = extractProjectIdFromUrl(itemCtx.flow_project_url);
     let lastMediaId: string | null = null;
     let lastClipPath: string | null = null;
@@ -394,7 +402,7 @@ export class GoogleFlowCliAdapter {
       clip_local_path: string;
     }> = [];
 
-    for (const sc of sortedScenes) {
+    for (const sc of scenesToRender) {
       if (ctx.shouldStopNow()) {
         throw new Error('Dihentikan paksa oleh user saat render Google Flow.');
       }
@@ -634,7 +642,12 @@ export class GoogleFlowCliAdapter {
 
     const previewPath = path.join(workDir, `preview720p_job_${job.id}.mp4`);
     const thumbPath = path.join(workDir, `thumb_job_${job.id}.jpg`);
-    await renderPreview720p(videoForPreview, previewPath, ctx.config.ffmpegPath);
+    await renderPreview720p(
+      videoForPreview,
+      previewPath,
+      ctx.config.ffmpegPath,
+      ctx.config.gflowStripAudio !== false && !ctx.config.enableIdVoiceover,
+    );
     await generateThumbnail(previewPath, thumbPath, ctx.config.ffmpegPath);
 
     const previewBase64 = fs.readFileSync(previewPath).toString('base64');

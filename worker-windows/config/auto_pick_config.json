@@ -1,5 +1,7 @@
 {
-  "min_commission_pct": 5.0,
+  "min_commission_pct": 10.0,
+  "require_commission_xtra": true,
+  "min_sold_total": 100,
   "min_product_rating": 4.6,
   "min_shop_rating": 4.7,
   "min_review_count": 30,

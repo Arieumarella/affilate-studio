@@ -119,8 +119,8 @@ export function TutorialView({
       a: 'Artinya belum ada job PENDING di STB. Cari 1 kata kunci produk di Chrome harian (ekstensi Shopee Collector v0.3) atau klik "Kirim ke Studio" di popup ekstensi untuk produk yang gagal sebelumnya.',
     },
     {
-      q: 'Kenapa video sekarang 8–10 detik & tanpa poster di awal?',
-      a: 'Mode render default adalah gflow video r2v (multi-foto referensi asli, maks 3 foto untuk veo-lite). Produk diambil objek fisiknya saja ke skenario nyata baru gaya UGC handheld, menghemat kredit ~65% dan menjaga bentuk produk konsisten.',
+      q: 'Kenapa video sekarang 10–15 detik, tanpa suara, & tanpa poster?',
+      a: 'Sesuai setelan terbaru: video murni visual natural (tanpa hook, tanpa voiceover/musik, trek audio di-strip -an), karakter & tempat Indonesia, tidak terlihat seperti editan AI, dan diambil produk aslinya saja via gflow video r2v (~8s) + 1 extend (~4s) = ~12 detik pada veo-lite (atau 1 klip 10–15s pada omni-1.2-flash).',
     },
     {
       q: 'Cara menambahkan musik latar (BGM) atau ganti suara voiceover?',
@@ -205,12 +205,12 @@ export function TutorialView({
           Aturan Kualitas Video Saat Ini
         </div>
         <ul className="grid gap-1.5 text-xs text-emerald-900/90 sm:grid-cols-2">
-          <li>• Durasi 8–10 detik, 1 scene mengalir (hemat kredit ~65%).</li>
+          <li>• Durasi 10–15 detik (default 2 scene mengalir ~12s).</li>
           <li>• Multi-foto asli produk (`r2v`, hingga 3 foto untuk `veo-lite`).</li>
+          <li>• Tanpa hook, tanpa suara/musik (video bisu murni).</li>
           <li>• Tanpa layout poster/stiker marketplace di awal video.</li>
-          <li>• Adaptif semua kategori produk &amp; halal bila relevan.</li>
-          <li>• Banner hook kuning otomatis (0–2,6 detik pertama).</li>
-          <li>• Voiceover + subtitle pill gelap Bahasa Indonesia otomatis.</li>
+          <li>• Karakter, tempat &amp; properti natural Indonesia (tidak kaku/AI).</li>
+          <li>• Filter wajib: Komisi ≥ 10%, KOMISI XTRA, terjual ≥ 100.</li>
         </ul>
       </Card>
 

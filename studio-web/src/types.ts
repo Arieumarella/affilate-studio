@@ -144,6 +144,8 @@ export interface ContentItem {
 
 export interface AutoPickConfig {
   min_commission_pct: number;
+  require_commission_xtra: boolean;
+  min_sold_total: number;
   min_product_rating: number;
   min_shop_rating: number;
   min_review_count: number;

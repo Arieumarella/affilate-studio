@@ -157,7 +157,7 @@ PRAGMA busy_timeout = 5000;
 
 ## 4. Algoritma Auto-Pick Toko & Foto (`studio-api/src/scoring.rs`)
 - **Parser angka Indonesia:** `"1,2 rb"` / `"1.2K"` → `1200`, `"3,5 jt"` / `"3.5M"` → `3500000`, `"12.400"` → `12400`, `"10rb+ terjual"` → `10000`.
-- **Filter gugur (via `auto_pick_config`):** affiliate aktif, `commission_pct >= 5.0`, `rating_snapshot >= 4.6`, `shop_rating_snapshot >= 4.7` (bila ada), `review_count_snapshot >= 30`, `stock_ok == 1`, tidak dalam `cooldown_until`, bebas kata terlarang.
+- **Filter gugur (via `auto_pick_config`):** affiliate aktif, **`commission_pct >= 10.0`**, **`require_commission_xtra == true`** (wajib label KOMISI XTRA), **`sold_total/sold_30d >= 100`**, `rating_snapshot >= 4.6`, `shop_rating_snapshot >= 4.7` (bila ada), `review_count_snapshot >= 30`, `stock_ok == 1`, tidak dalam `cooldown_until`, bebas kata terlarang.
 - **Weighted Rating (Bayesian):** `W = (v / (v + m)) * R + (m / (v + m)) * C` (default `m = 50`, `C = 4.6`).
 - **Skor Gabungan (`0–100`):** 35% `velocity_score` (`delta_snapshot` ≥ 24 jam → `sold_30d_proxy` → `bestseller_rank`), 25% `sold_score` (`ln_1p`), 25% `trust_score` (`weighted_rating` + `shop_rating` + bonus badge), 15% `commission_score` (`+0.10` bila XTRA).
 - **Auto-Pick Foto & Fallback:** filter ukuran `> 0`, sisi terpendek `>= 600 px`, rasio `0.33..=3.0`, deduplikasi hash, `quality_score >= 6.0`; otomatis fallback kandidat `#1 → #2 → #3`. Bila URL tidak valid atau tidak ada foto lolos skor → `RESEARCH_INCOMPLETE`.
@@ -176,8 +176,9 @@ Hasil verifikasi *live* pada akun `flow.google.com`:
   - `GFLOW_MODEL=veo-lite`
   - `GFLOW_RENDER_MODE=r2v` *(default `r2v` multi-foto referensi asli; opsi `i2v`)*
   - `GFLOW_MAX_REFS=3` *(maks foto asli ke Gemini & Flow `r2v`: `veo-lite` maks `3`, `omni-flash` maks `7`)*
-  - `GFLOW_DURATION=` *(kosong = default Flow ~8s; opsional `8`/`10` bila model akun mendukung)*
-  - `ENABLE_ID_VOICEOVER=1`, `ID_VOICEOVER_VOICE=id-ID-GadisNeural`, `ID_VOICEOVER_RATE=+14%`, `ID_VOICEOVER_BIN=uv`, `BGM_DIR=C:\affiliate-worker\bgm`, `BGM_VOLUME=0.08`
+  - `GFLOW_DURATION=` *(kosong = default `veo-lite` ~8s + 1 `extend` ~4s = ~12s; untuk `omni-1.2-flash` bisa set `10–15` 1 klip tanpa `extend`)*
+  - `GFLOW_STRIP_AUDIO=1` *(default `1` — FFmpeg `-an` agar hasil video 100% bisu tanpa suara/musik)*
+  - `ENABLE_ID_VOICEOVER=0` *(default `0` nonaktif; bisa diaktifkan lagi kapan saja)*
   - `GFLOW_MAX_CREDITS=20` *(opsional, batas aman kredit per scene)*
   - `GFLOW_BROWSER_VISIBILITY=auto` *(untuk `i2v`)*
   - `GFLOW_EXTEND_VISIBILITY=headed` *(default di kode; wajib `headed` untuk `extend` di `flow.google.com`)*
@@ -224,6 +225,6 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - `POST /api/worker/complete` — Worker (`DefaultBodyLimit` **`50 MB`**), unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.
 
 ## 8. Target Build & Deployment
-- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.41 MB`, SHA256 `3fbb42a2...`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
+- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.42 MB`, SHA256 `4a3327ce...`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
 - **Laptop Istri (ZIP):** `powershell -ExecutionPolicy Bypass -File deploy\pack-worker-zip.ps1` → `dist-packages\affiliate-worker-windows.zip` (berisi `package.json`, `package-lock.json`, `dist/`, `scripts/` tanpa `.pyc`, `config/` tanpa `worker.env`/`.env`/`gemini_cookies.json`, `start-worker.bat`, `login-gemini.bat`, `login-gflow.bat`, `login-sekali.bat`). Di laptop istri: `npm ci --omit=dev` + `uv tool install gflow-cli` + `login-gflow.bat` sekali + `login-gemini.bat` sekali + `start-worker.bat` harian.
 - **GitHub:** `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, tag `v0.1.0`, `v0.1.1`, `v0.2.0`).
