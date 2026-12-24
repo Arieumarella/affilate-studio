@@ -4,6 +4,7 @@ import type { ContentItem } from '../types';
 import { fetchMediaBlob } from '../api';
 import {
   Card,
+  Spinner,
   StatusBadge,
   copyToClipboard,
   formatCooldownRemaining,
@@ -68,6 +69,12 @@ export function QueueView({
 
   return (
     <div className="space-y-4">
+      <Card className="bg-slate-50 px-4 py-3 text-xs text-slate-600">
+        <strong className="text-slate-900">Fungsi Distribusi:</strong> arsip seluruh video per
+        tahap. Di tab <strong>Approved</strong>, unduh video lalu salin caption, hashtag, dan
+        link affiliate untuk upload aman dari HP. Di tab <strong>Render Failed</strong>, kamu
+        bisa kirim ulang produk dari ekstensi Shopee Collector v0.3.
+      </Card>
       <div className="flex flex-wrap gap-1.5">
         {QUEUE_TABS.map((tab) => {
           const count = items.filter((i) => i.status.toUpperCase() === tab.key).length;
@@ -149,7 +156,11 @@ export function QueueView({
                       onClick={() => handleDownload(item)}
                       className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                     >
-                      <Download className="h-3.5 w-3.5" />
+                      {downloadingId === item.id ? (
+                        <Spinner className="h-3.5 w-3.5" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
                       {downloadingId === item.id ? 'Mengunduh...' : 'Unduh Preview'}
                     </button>
                   )}

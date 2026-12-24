@@ -5,7 +5,7 @@ import type {
   PerformanceListResponse,
   PerformancePlatform,
 } from '../types';
-import { Card, copyToClipboard } from './Badge';
+import { Card, Spinner, copyToClipboard } from './Badge';
 
 const CSV_TEMPLATE =
   'product_title,platform,hook_note,views,clicks,orders,commission_idr,recorded_date\n' +
@@ -348,8 +348,9 @@ export function PerformanceView({
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
               >
+                {saving && <Spinner className="h-3.5 w-3.5" />}
                 {saving ? 'Menyimpan...' : 'Simpan Log'}
               </button>
             </div>
@@ -389,8 +390,9 @@ export function PerformanceView({
               type="button"
               disabled={importing}
               onClick={handleImport}
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
             >
+              {importing && <Spinner className="h-3.5 w-3.5" />}
               {importing ? 'Mengimpor...' : 'Impor CSV'}
             </button>
           </div>

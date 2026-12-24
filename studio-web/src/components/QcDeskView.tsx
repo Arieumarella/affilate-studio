@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import type { ContentItem } from '../types';
 import { useMediaUrl } from '../hooks/useMediaUrl';
-import { Card, StatusBadge } from './Badge';
+import { Card, Spinner, StatusBadge } from './Badge';
 
 export function QcDeskView({
   token,
@@ -180,13 +180,14 @@ function QcDetailPanel({
   const [rejectReason, setRejectReason] = useState('');
   const [cooldownDays, setCooldownDays] = useState(30);
   const [showRejectBox, setShowRejectBox] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const busy = busyAction !== null;
 
   const listing = item.primary_listing;
   const refImg = item.selected_image;
 
   const handleSave = async () => {
-    setBusy(true);
+    setBusyAction('save');
     try {
       await onSaveEdits(item.id, {
         caption_tiktok: captionTiktok,
@@ -197,21 +198,21 @@ function QcDetailPanel({
         scenes: sceneDrafts,
       });
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const handleApprove = async () => {
-    setBusy(true);
+    setBusyAction('approve');
     try {
       await onAction(item.id, { action: 'approve' });
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const handleRegen = async () => {
-    setBusy(true);
+    setBusyAction('regen');
     try {
       await onAction(item.id, {
         action: 'regen',
@@ -219,12 +220,12 @@ function QcDetailPanel({
         review_note: reviewNote,
       });
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const handleReject = async () => {
-    setBusy(true);
+    setBusyAction('reject');
     try {
       await onAction(item.id, {
         action: 'reject',
@@ -233,7 +234,7 @@ function QcDetailPanel({
       });
       setShowRejectBox(false);
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -288,7 +289,10 @@ function QcDetailPanel({
             </div>
             <div className="mx-auto flex aspect-[9/16] max-h-[520px] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-950">
               {videoMedia.loading ? (
-                <span className="text-xs text-slate-400">Memuat video...</span>
+                <span className="inline-flex items-center gap-2 text-xs text-slate-300">
+                  <Spinner className="h-4 w-4" />
+                  Memuat preview video...
+                </span>
               ) : videoMedia.url ? (
                 <video
                   src={videoMedia.url}
@@ -319,7 +323,10 @@ function QcDetailPanel({
             </div>
             <div className="mx-auto flex aspect-[9/16] max-h-[520px] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
               {refMedia.loading ? (
-                <span className="text-xs text-slate-500">Memuat foto asli...</span>
+                <span className="inline-flex items-center gap-2 text-xs text-slate-600">
+                  <Spinner className="h-4 w-4" />
+                  Memuat foto asli toko...
+                </span>
               ) : refMedia.url ? (
                 <img
                   src={refMedia.url}
@@ -417,8 +424,8 @@ function QcDetailPanel({
             onClick={handleSave}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
           >
-            <Save className="h-3.5 w-3.5" />
-            Simpan Perubahan
+            {busyAction === 'save' ? <Spinner className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
+            {busyAction === 'save' ? 'Menyimpan...' : 'Simpan Perubahan'}
           </button>
         </div>
 
@@ -536,8 +543,8 @@ function QcDetailPanel({
             onClick={handleApprove}
             className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
           >
-            <CheckCircle2 className="h-4 w-4" />
-            Approve
+            {busyAction === 'approve' ? <Spinner className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
+            {busyAction === 'approve' ? 'Menyetujui...' : 'Approve'}
           </button>
 
           <div className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 p-1">
@@ -558,8 +565,8 @@ function QcDetailPanel({
               onClick={handleRegen}
               className="inline-flex items-center gap-1.5 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Regen
+              {busyAction === 'regen' ? <Spinner className="h-3.5 w-3.5" /> : <RefreshCw className="h-3.5 w-3.5" />}
+              {busyAction === 'regen' ? 'Mengirim...' : 'Regen'}
             </button>
           </div>
 
@@ -599,9 +606,10 @@ function QcDetailPanel({
               type="button"
               disabled={busy}
               onClick={handleReject}
-              className="rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50 sm:col-span-2"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50 sm:col-span-2"
             >
-              Konfirmasi
+              {busyAction === 'reject' && <Spinner className="h-3.5 w-3.5" />}
+              {busyAction === 'reject' ? 'Menolak...' : 'Konfirmasi'}
             </button>
           </div>
         )}

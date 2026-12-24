@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
 import type { AutoPickConfig, KeywordRow } from '../types';
-import { Card, StatusBadge, formatShortTime } from './Badge';
+import { Card, Spinner, StatusBadge, formatShortTime } from './Badge';
 
 export function KeywordsView({
   keywords,
@@ -89,8 +89,8 @@ export function KeywordsView({
               disabled={submitting || !keyword.trim()}
               className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 sm:col-span-2"
             >
-              <Plus className="h-3.5 w-3.5" />
-              Tambah
+              {submitting ? <Spinner className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              {submitting ? 'Menambah...' : 'Tambah'}
             </button>
           </form>
         </Card>

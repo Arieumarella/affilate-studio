@@ -1,7 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { Save } from 'lucide-react';
 import type { AutoPickConfig } from '../types';
-import { Card } from './Badge';
+import { Card, Spinner } from './Badge';
 
 export function SettingsView({
   config,
@@ -73,7 +73,7 @@ export function SettingsView({
             disabled={saving}
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
           >
-            <Save className="h-3.5 w-3.5" />
+            {saving ? <Spinner className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
             {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
           </button>
         </div>

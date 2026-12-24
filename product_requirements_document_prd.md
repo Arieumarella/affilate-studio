@@ -80,6 +80,10 @@
 - Menampilkan KPI total, **Top 5 produk & hook paling cuan**, serta kotak **Memori AI** yang otomatis disuntikkan ke **Gemini Web Pro** (`GET /api/worker/performance-summary`) agar hook/angle skrip berikutnya makin tajam.
 - Kolom `source` sudah mendukung `'manual'`, `'csv'`, `'email_digest'`, dan `'hermes'` untuk integrasi pembaca laporan Gmail/Hermes di masa depan.
 
+### 5.7. Halaman Panduan / Tutorial & Penjelasan Proses Live (Selesai)
+- Tab **Panduan** memuat alur visual 4 langkah (lengkap dengan tombol loncat ke tab terkait), fungsi setiap menu, aturan kualitas video 8–10s `r2v`, dan FAQ troubleshooting cepat (`OFFLINE`, `PAUSED_AUTH`, `Antrean kosong`, BGM, ganti suara pria/wanita).
+- Panel **Proses Berjalan Sekarang** di Overview menampilkan spinner, *mini-stepper* (`Riset / Foto Asli → Gemini Pro → Flow r2v + VO → Meja QC`), estimasi waktu, dan keterangan jelas di setiap status/tombol/aksi.
+
 ## 6. Non-Functional Requirements & Batasan
 - **Keamanan:** Server Rust wajib mengikat hanya ke `127.0.0.1:<PORT>` (template default `8787`, STB aktif saat ini memakai port kosong non-bentrok `8788`). Trafik publik melewati **Cloudflare Tunnel** (dan opsional **Cloudflare Access**: Email OTP untuk dashboard + Service Token untuk `/api/worker/*`). Endpoint worker selalu wajib `Bearer WORKER_TOKEN` (perbandingan *constant-time*).
 - **Pengaman Kredit Flow:** Adapter `gflow-cli` mendukung `--max-credits`, auto-retry aman hanya bila `"nothing was clicked or submitted"` (0 kredit), dan `[NO_RETRY]` bila `charged=maybe` ambigu.

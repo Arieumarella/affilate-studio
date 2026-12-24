@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  BookOpen,
   Clapperboard,
   LayoutDashboard,
   ListChecks,
   LogOut,
+  RefreshCw,
   Search,
   Settings,
   TrendingUp,
@@ -37,15 +39,16 @@ import type {
 } from './types';
 import { useStudioEvents } from './hooks/useStudioEvents';
 import { AuthGate } from './components/AuthGate';
-import { Card, StatusBadge, formatShortTime } from './components/Badge';
+import { Card, Spinner, StatusBadge, formatShortTime } from './components/Badge';
 import { OverviewBar } from './components/OverviewBar';
 import { QcDeskView } from './components/QcDeskView';
 import { KeywordsView } from './components/KeywordsView';
 import { QueueView } from './components/QueueView';
 import { PerformanceView } from './components/PerformanceView';
 import { SettingsView } from './components/SettingsView';
+import { TutorialView, type TutorialTargetTab } from './components/TutorialView';
 
-type TabKey = 'overview' | 'qc' | 'keywords' | 'queue' | 'performance' | 'settings';
+type TabKey = TutorialTargetTab;
 
 export default function App() {
   const [token, setToken] = useState<string>(() => getStoredToken());
@@ -58,6 +61,8 @@ export default function App() {
   const [items, setItems] = useState<ContentItem[]>([]);
   const [performance, setPerformance] = useState<PerformanceListResponse | null>(null);
   const [autoPick, setAutoPick] = useState<AutoPickConfig | null>(null);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -74,8 +79,9 @@ export default function App() {
     setAuthError('Sesi token berakhir atau tidak valid.');
   }, []);
 
-  const refreshAll = useCallback(async () => {
+  const refreshAll = useCallback(async (manual = false) => {
     if (!token) return;
+    if (manual) setRefreshing(true);
     try {
       const [w, kws, allItems, perf, cfg] = await Promise.all([
         getWorkerStatus(token),
@@ -95,6 +101,9 @@ export default function App() {
       } else {
         notify(err instanceof Error ? err.message : 'Gagal memuat data', 'err');
       }
+    } finally {
+      setInitialLoading(false);
+      if (manual) setRefreshing(false);
     }
   }, [token, handleUnauthorized, notify]);
 
@@ -211,20 +220,23 @@ export default function App() {
   const navItems: Array<{
     key: TabKey;
     label: string;
+    shortLabel: string;
     icon: typeof LayoutDashboard;
     badge?: number;
   }> = [
-    { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { key: 'overview', label: 'Overview', shortLabel: 'Home', icon: LayoutDashboard },
     {
       key: 'qc',
       label: 'Meja QC',
+      shortLabel: 'QC',
       icon: Clapperboard,
       badge: pendingQcItems.length || undefined,
     },
-    { key: 'keywords', label: 'Riset', icon: Search },
-    { key: 'queue', label: 'Distribusi', icon: ListChecks },
-    { key: 'performance', label: 'Performa', icon: TrendingUp },
-    { key: 'settings', label: 'Pengaturan', icon: Settings },
+    { key: 'keywords', label: 'Riset', shortLabel: 'Riset', icon: Search },
+    { key: 'queue', label: 'Distribusi', shortLabel: 'Antre', icon: ListChecks },
+    { key: 'performance', label: 'Performa', shortLabel: 'Stats', icon: TrendingUp },
+    { key: 'settings', label: 'Pengaturan', shortLabel: 'Atur', icon: Settings },
+    { key: 'tutorial', label: 'Panduan', shortLabel: 'Panduan', icon: BookOpen },
   ];
 
   const handleJump = (target: TabKey, filter?: string) => {
@@ -284,27 +296,47 @@ export default function App() {
             })}
           </nav>
 
-          <button
-            type="button"
-            title="Keluar & hapus token dari sesi"
-            onClick={() => {
-              setStoredToken('');
-              setToken('');
-              setAuthError(null);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Keluar</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={refreshing}
+              title="Muat ulang data terbaru dari STB"
+              onClick={() => refreshAll(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              <span className="hidden sm:inline">Muat Ulang</span>
+            </button>
+            <button
+              type="button"
+              title="Keluar & hapus token dari sesi"
+              onClick={() => {
+                setStoredToken('');
+                setToken('');
+                setAuthError(null);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Keluar</span>
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Main Content */}
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-5">
-        {(tab === 'overview' || tab === 'qc') && (
+        {initialLoading && (
+          <Card className="flex items-center justify-center gap-2.5 py-12 text-xs text-slate-600">
+            <Spinner className="h-4 w-4 text-slate-700" />
+            <span>Memuat data Affiliate Studio dari STB...</span>
+          </Card>
+        )}
+
+        {!initialLoading && (tab === 'overview' || tab === 'qc') && (
           <OverviewBar
             worker={worker}
+            items={items}
             sseConnected={sseConnected}
             busyAction={busyAction}
             onControl={handleControl}
@@ -312,94 +344,154 @@ export default function App() {
           />
         )}
 
-        {tab === 'overview' && (
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Siap Review di Meja QC ({pendingQcItems.length})
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setTab('qc')}
-                  className="text-xs font-medium text-slate-700 hover:text-slate-900"
-                >
-                  Buka Meja QC →
-                </button>
-              </div>
-              {pendingQcItems.length === 0 ? (
-                <p className="py-6 text-center text-xs text-slate-500">
-                  Belum ada item menunggu QC.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {pendingQcItems.slice(0, 5).map((it) => (
-                    <button
-                      key={it.id}
-                      type="button"
-                      onClick={() => setTab('qc')}
-                      className="flex w-full items-center justify-between gap-2 py-2.5 text-left hover:bg-slate-50"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-slate-900">
-                          {it.product_title}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {it.primary_listing?.shop_name ?? 'Toko —'} •{' '}
-                          <span className="uppercase">
-                            {it.primary_listing?.platform ?? '—'}
-                          </span>
-                        </div>
-                      </div>
-                      <StatusBadge status={it.status} />
-                    </button>
-                  ))}
+        {!initialLoading && tab === 'overview' && (
+          <div className="space-y-4">
+            {/* Active Processing List */}
+            {items.filter((i) => ['DRAFTED', 'RENDERING'].includes(i.status.toUpperCase())).length > 0 && (
+              <Card className="p-4">
+                <div className="mb-2 flex items-center gap-2">
+                  <Spinner className="h-4 w-4 text-sky-600" />
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Sedang dalam Antrean / Proses Produksi
+                  </h2>
                 </div>
-              )}
-            </Card>
+                <div className="divide-y divide-slate-100">
+                  {items
+                    .filter((i) => ['DRAFTED', 'RENDERING'].includes(i.status.toUpperCase()))
+                    .map((it) => (
+                      <div
+                        key={it.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-slate-900">
+                            {it.product_title}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {it.status.toUpperCase() === 'DRAFTED'
+                              ? 'Menunggu / proses penulisan skrip & voiceover oleh Gemini Helium PRO'
+                              : 'Proses render video 8–10s (Google Flow r2v) + tempel subtitle/voiceover'}
+                          </div>
+                        </div>
+                        <StatusBadge status={it.status} />
+                      </div>
+                    ))}
+                </div>
+              </Card>
+            )}
 
-            <Card className="p-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Kata Kunci Riset Terbaru ({keywords.length})
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setTab('keywords')}
-                  className="text-xs font-medium text-slate-700 hover:text-slate-900"
-                >
-                  Lihat Semua →
-                </button>
-              </div>
-              {keywords.length === 0 ? (
-                <p className="py-6 text-center text-xs text-slate-500">
-                  Belum ada kata kunci riset.
-                </p>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {keywords.slice(0, 5).map((kw) => (
-                    <div
-                      key={kw.id}
-                      className="flex items-center justify-between gap-2 py-2.5"
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-slate-900">
-                          {kw.keyword}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {kw.source} • {formatShortTime(kw.created_at)}
-                        </div>
-                      </div>
-                      <StatusBadge status={kw.status} />
-                    </div>
-                  ))}
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      Siap Review di Meja QC ({pendingQcItems.length})
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      Video yang selesai dirender menunggu pengecekan sebelum upload.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab('qc')}
+                    className="shrink-0 text-xs font-medium text-slate-700 hover:text-slate-900"
+                  >
+                    Buka Meja QC →
+                  </button>
                 </div>
-              )}
+                {pendingQcItems.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-500">
+                    Belum ada item menunggu QC. Cari produk dari Shopee Collector v0.3 lalu klik Jalankan Worker Browser.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {pendingQcItems.slice(0, 5).map((it) => (
+                      <button
+                        key={it.id}
+                        type="button"
+                        onClick={() => setTab('qc')}
+                        className="flex w-full items-center justify-between gap-2 py-2.5 text-left hover:bg-slate-50"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold text-slate-900">
+                            {it.product_title}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {it.primary_listing?.shop_name ?? 'Toko —'} •{' '}
+                            <span className="uppercase">
+                              {it.primary_listing?.platform ?? '—'}
+                            </span>
+                          </div>
+                        </div>
+                        <StatusBadge status={it.status} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card className="p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-semibold text-slate-900">
+                      Kata Kunci Riset Terbaru ({keywords.length})
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      Masuk otomatis dari Shopee Auto-Sync atau input manual.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTab('keywords')}
+                    className="shrink-0 text-xs font-medium text-slate-700 hover:text-slate-900"
+                  >
+                    Lihat Semua →
+                  </button>
+                </div>
+                {keywords.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-slate-500">
+                    Belum ada kata kunci riset.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {keywords.slice(0, 5).map((kw) => (
+                      <div
+                        key={kw.id}
+                        className="flex items-center justify-between gap-2 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate text-xs font-semibold text-slate-900">
+                            {kw.keyword}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {kw.source} • {formatShortTime(kw.created_at)}
+                          </div>
+                        </div>
+                        <StatusBadge status={kw.status} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </div>
+
+            <Card className="flex flex-wrap items-center justify-between gap-3 border-slate-200 bg-slate-100/70 px-4 py-3 text-xs text-slate-700">
+              <span>
+                Baru pertama kali pakai atau lupa langkah mengatasi error?
+              </span>
+              <button
+                type="button"
+                onClick={() => setTab('tutorial')}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 font-semibold text-slate-900 shadow-xs hover:bg-slate-50"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                Buka Halaman Panduan
+              </button>
             </Card>
           </div>
         )}
 
-        {tab === 'qc' && (
+        {!initialLoading && tab === 'qc' && (
           <QcDeskView
             token={token}
             items={pendingQcItems}
@@ -408,7 +500,7 @@ export default function App() {
           />
         )}
 
-        {tab === 'keywords' && (
+        {!initialLoading && tab === 'keywords' && (
           <KeywordsView
             keywords={keywords}
             autoPick={autoPick}
@@ -417,7 +509,7 @@ export default function App() {
           />
         )}
 
-        {tab === 'queue' && (
+        {!initialLoading && tab === 'queue' && (
           <QueueView
             token={token}
             items={items}
@@ -427,7 +519,7 @@ export default function App() {
           />
         )}
 
-        {tab === 'performance' && (
+        {!initialLoading && tab === 'performance' && (
           <PerformanceView
             data={performance}
             items={items}
@@ -463,8 +555,12 @@ export default function App() {
           />
         )}
 
-        {tab === 'settings' && (
+        {!initialLoading && tab === 'settings' && (
           <SettingsView config={autoPick} onSave={handleSaveSettings} />
+        )}
+
+        {!initialLoading && tab === 'tutorial' && (
+          <TutorialView onJumpToTab={handleJump} />
         )}
       </main>
 
@@ -483,7 +579,7 @@ export default function App() {
               }`}
             >
               <Icon className="h-4 w-4" />
-              {n.label}
+              <span className="truncate">{n.shortLabel}</span>
               {n.badge != null && (
                 <span className="absolute top-1 right-1/4 rounded-full bg-amber-500 px-1 text-[9px] font-bold text-white">
                   {n.badge}
