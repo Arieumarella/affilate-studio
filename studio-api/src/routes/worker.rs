@@ -165,6 +165,7 @@ pub struct CompleteJobRequest {
 
     // Gemini prompt completion
     pub gemini_chat_url: Option<String>,
+    pub voiceover_id: Option<String>,
     pub caption_tiktok: Option<String>,
     pub hashtags_tiktok: Option<String>,
     pub caption_shopee: Option<String>,
@@ -1511,15 +1512,17 @@ pub async fn worker_complete(
                     tx.execute(
                         "UPDATE content_items
                          SET gemini_chat_url = COALESCE(?1, gemini_chat_url),
-                             caption_tiktok = COALESCE(?2, caption_tiktok),
-                             hashtags_tiktok = COALESCE(?3, hashtags_tiktok),
-                             caption_shopee = COALESCE(?4, caption_shopee),
-                             hashtags_shopee = COALESCE(?5, hashtags_shopee),
+                             storyboard_input = COALESCE(?2, storyboard_input),
+                             caption_tiktok = COALESCE(?3, caption_tiktok),
+                             hashtags_tiktok = COALESCE(?4, hashtags_tiktok),
+                             caption_shopee = COALESCE(?5, caption_shopee),
+                             hashtags_shopee = COALESCE(?6, hashtags_shopee),
                              status = 'RENDERING',
                              updated_at = datetime('now')
-                         WHERE id = ?6",
+                         WHERE id = ?7",
                         rusqlite::params![
                             req.gemini_chat_url,
+                            req.voiceover_id,
                             req.caption_tiktok,
                             req.hashtags_tiktok,
                             req.caption_shopee,
@@ -1529,6 +1532,13 @@ pub async fn worker_complete(
                     )?;
 
                     if let Some(scenes) = req.scenes {
+                        let max_scene_no = scenes.iter().map(|s| s.scene_no).max().unwrap_or(0);
+                        if max_scene_no > 0 {
+                            tx.execute(
+                                "DELETE FROM content_scenes WHERE content_item_id = ?1 AND scene_no > ?2",
+                                rusqlite::params![item_id, max_scene_no],
+                            )?;
+                        }
                         for sc in scenes {
                             let mode = sc.mode.unwrap_or_else(|| {
                                 if sc.scene_no == 1 {

@@ -31,6 +31,7 @@ export interface ParsedGeminiScene {
 
 export interface ParsedGeminiOutput {
   scenes: ParsedGeminiScene[];
+  voiceover_id: string;
   caption_tiktok: string;
   hashtags_tiktok: string;
   caption_shopee: string;
@@ -117,6 +118,7 @@ export function parseAndValidateGeminiJson(rawText: string): ParsedGeminiOutput 
 
   return {
     scenes,
+    voiceover_id: String(obj.voiceover_id || '').trim(),
     caption_tiktok: captionTiktok,
     hashtags_tiktok: hashtagsTiktok || '#tiktokshop',
     caption_shopee: captionShopee,
@@ -210,9 +212,13 @@ export class GeminiWebApiAdapter {
 
     const workDir = path.join(ctx.config.rawVideosDir, `item_${itemId}`);
     fs.mkdirSync(workDir, { recursive: true });
-    const refImagePath = await ctx.api.downloadRefImage(
-      itemId,
-      path.join(workDir, `ref_item_${itemId}`),
+    const maxRefs = ctx.config.gflowMaxRefs || 3;
+    const refImagePaths =
+      typeof ctx.api.downloadAllRefImages === 'function'
+        ? await ctx.api.downloadAllRefImages(itemId, itemCtx.images, workDir, maxRefs)
+        : [await ctx.api.downloadRefImage(itemId, path.join(workDir, `ref_item_${itemId}`))];
+    console.log(
+      `[gemini] Mengirim ${refImagePaths.length} foto asli produk item #${itemId} ke Gemini...`,
     );
 
     const perfSummary =
@@ -240,7 +246,7 @@ export class GeminiWebApiAdapter {
       );
       const res = await this.runner({
         promptFile,
-        imagePaths: [refImagePath],
+        imagePaths: refImagePaths,
         cfg: ctx.config,
       });
 
@@ -268,6 +274,7 @@ export class GeminiWebApiAdapter {
           job_id: job.id,
           success: true,
           gemini_chat_url: String(envelope.url || 'https://gemini.google.com/app'),
+          voiceover_id: parsed.voiceover_id || undefined,
           caption_tiktok: parsed.caption_tiktok,
           hashtags_tiktok: parsed.hashtags_tiktok,
           caption_shopee: parsed.caption_shopee,

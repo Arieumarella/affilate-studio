@@ -16,6 +16,8 @@ use crate::state::AppState;
 #[derive(Debug, Deserialize)]
 pub struct MediaQuery {
     pub kind: Option<String>,
+    pub slide: Option<i64>,
+    pub image_id: Option<i64>,
 }
 
 pub async fn serve_media(
@@ -76,19 +78,47 @@ async fn serve_media_inner(
                 .optional()
                 .map(|o| o.flatten())
                 .map_err(AppError::from),
-            "ref" => conn
-                .query_row(
-                    "SELECT pi.local_path
-                     FROM content_items ci
-                     JOIN product_images pi ON pi.product_id = ci.product_id
-                     WHERE ci.id = ?1 AND pi.is_selected = 1
-                     ORDER BY pi.slide_no ASC
-                     LIMIT 1",
-                    [id],
-                    |r| r.get::<_, String>(0),
-                )
-                .optional()
-                .map_err(AppError::from),
+            "ref" => {
+                if let Some(image_id) = query.image_id {
+                    conn.query_row(
+                        "SELECT pi.local_path
+                         FROM content_items ci
+                         JOIN product_images pi ON pi.product_id = ci.product_id
+                         WHERE ci.id = ?1 AND pi.id = ?2
+                         LIMIT 1",
+                        rusqlite::params![id, image_id],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()
+                    .map_err(AppError::from)
+                } else if let Some(slide) = query.slide {
+                    conn.query_row(
+                        "SELECT pi.local_path
+                         FROM content_items ci
+                         JOIN product_images pi ON pi.product_id = ci.product_id
+                         WHERE ci.id = ?1 AND pi.slide_no = ?2
+                         ORDER BY pi.is_selected DESC, pi.id ASC
+                         LIMIT 1",
+                        rusqlite::params![id, slide],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()
+                    .map_err(AppError::from)
+                } else {
+                    conn.query_row(
+                        "SELECT pi.local_path
+                         FROM content_items ci
+                         JOIN product_images pi ON pi.product_id = ci.product_id
+                         WHERE ci.id = ?1 AND pi.is_selected = 1
+                         ORDER BY pi.slide_no ASC
+                         LIMIT 1",
+                        [id],
+                        |r| r.get::<_, String>(0),
+                    )
+                    .optional()
+                    .map_err(AppError::from)
+                }
+            }
             _ => unreachable!(),
         })
         .await?;

@@ -1201,3 +1201,100 @@ async fn test_failed_gemini_prompt_marks_render_failed() {
 
     let _ = std::fs::remove_dir_all(&media_dir);
 }
+
+#[tokio::test]
+async fn test_worker_multi_ref_media_and_voiceover_scene_prune() {
+    let media_dir = temp_media_dir("multi_ref_vo");
+    let state = test_state(media_dir.clone());
+    let app = build_router(state.clone());
+
+    let img_dir = media_dir.join("product_images");
+    std::fs::create_dir_all(&img_dir).unwrap();
+    std::fs::write(img_dir.join("s1.jpg"), b"slide-1").unwrap();
+    std::fs::write(img_dir.join("s2.jpg"), b"slide-2").unwrap();
+
+    let (item_id, job_id, img2_id): (i64, i64, i64) = state
+        .db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO products (fingerprint, source, title) VALUES ('fp-mr', 'shopee', 'Wajan Halal')",
+                [],
+            )?;
+            let pid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO product_images (product_id, slide_no, local_path, quality_score, is_selected)
+                 VALUES (?1, 1, 'product_images/s1.jpg', 8.0, 1)",
+                [pid],
+            )?;
+            conn.execute(
+                "INSERT INTO product_images (product_id, slide_no, local_path, quality_score, is_selected)
+                 VALUES (?1, 2, 'product_images/s2.jpg', 8.0, 0)",
+                [pid],
+            )?;
+            let i2 = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status) VALUES (?1, 'DRAFTED')",
+                [pid],
+            )?;
+            let iid = conn.last_insert_rowid();
+            // Pre-existing 3 scenes should be pruned down to 1 scene on completion.
+            for n in 1..=3 {
+                let mode = if n == 1 { "generate" } else { "extend" };
+                conn.execute(
+                    "INSERT INTO content_scenes (content_item_id, scene_no, mode, status) VALUES (?1, ?2, ?3, 'PENDING')",
+                    rusqlite::params![iid, n, mode],
+                )?;
+            }
+            conn.execute(
+                "INSERT INTO worker_jobs (content_item_id, job_type, status) VALUES (?1, 'gemini_prompt', 'LOCKED')",
+                [iid],
+            )?;
+            Ok((iid, conn.last_insert_rowid(), i2))
+        })
+        .await
+        .unwrap();
+
+    // Fetch slide 2 by ?image_id= and ?slide=
+    for q in [format!("image_id={img2_id}"), "slide=2".to_string()] {
+        let req = Request::builder()
+            .method(Method::GET)
+            .uri(format!("/api/worker/media/{item_id}?kind=ref&{q}"))
+            .header(header::AUTHORIZATION, format!("Bearer {WORKER_TOKEN}"))
+            .body(Body::empty())
+            .unwrap();
+        let resp = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(&bytes[..], b"slide-2");
+    }
+
+    // Complete gemini_prompt with 1 scene + voiceover_id -> stores storyboard_input & prunes scenes > 1
+    let (st, _) = send_json(
+        &app,
+        Method::POST,
+        "/api/worker/complete",
+        Some(WORKER_TOKEN),
+        Some(json!({
+            "job_id": job_id,
+            "success": true,
+            "voiceover_id": "Stop scroll! Wajan anti lengket ini bikin masak BBQ halal makin praktis.",
+            "scenes": [{ "scene_no": 1, "mode": "generate", "beat_summary_id": "Hook", "prompt_en": "Vertical 9:16" }]
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
+    let (_, ctx) = send_json(
+        &app,
+        Method::GET,
+        &format!("/api/worker/items/{item_id}/context"),
+        Some(WORKER_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(ctx["storyboard_input"], "Stop scroll! Wajan anti lengket ini bikin masak BBQ halal makin praktis.");
+    assert_eq!(ctx["scenes"].as_array().unwrap().len(), 1);
+    assert_eq!(ctx["images"].as_array().unwrap().len(), 2);
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}

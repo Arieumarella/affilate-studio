@@ -95,6 +95,7 @@ affilate-studio/
 │   │   ├── login_helper.ts      # Pembuka 4 tab login awal (Playwright)
 │   │   ├── login_gemini.ts      # Login Gemini Web tanpa F12 -> config/gemini_cookies.json
 │   │   ├── media.ts             # FFmpeg preview 720p +faststart, thumb, concat (path '/'), cleanup
+│   │   ├── tts.ts               # Voiceover & subtitle ID gratis (edge-tts via uv + FFmpeg burn-in)
 │   │   └── adapters/
 │   │       ├── types.ts         # WorkerAdapter + AuthRequiredError
 │   │       ├── mock.ts          # SELESAI
@@ -173,6 +174,10 @@ Hasil verifikasi *live* pada akun `flow.google.com`:
   - `GFLOW_CLI_HOME=C:\affiliate-worker\gflow_home`
   - `GFLOW_PROFILE=<nama_folder_profile_tanpa_prefix>` *(otomatis dibuat `gflow auth login --browser chrome` dari akun Google)*
   - `GFLOW_MODEL=veo-lite`
+  - `GFLOW_RENDER_MODE=r2v` *(default `r2v` multi-foto referensi asli; opsi `i2v`)*
+  - `GFLOW_MAX_REFS=3` *(maks foto asli ke Gemini & Flow `r2v`: `veo-lite` maks `3`, `omni-flash` maks `7`)*
+  - `GFLOW_DURATION=` *(kosong = default Flow ~8s; opsional `8`/`10` bila model akun mendukung)*
+  - `ENABLE_ID_VOICEOVER=1`, `ID_VOICEOVER_VOICE=id-ID-GadisNeural`, `ID_VOICEOVER_BIN=uv`
   - `GFLOW_MAX_CREDITS=20` *(opsional, batas aman kredit per scene)*
   - `GFLOW_BROWSER_VISIBILITY=auto` *(untuk `i2v`)*
   - `GFLOW_EXTEND_VISIBILITY=headed` *(default di kode; wajib `headed` untuk `extend` di `flow.google.com`)*
@@ -215,10 +220,10 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - `POST /api/worker/candidates` — Worker, setor kandidat + `listing_snapshots` untuk dihitung skor oleh Rust.
 - `POST /api/worker/shopee-import` — Worker (`WORKER_TOKEN`), Auto-Sync dari `shopee-collector`: auto-upsert `research_keywords`, skor kandidat, unduh hingga 3 foto asli dari allowlist ketat `https://down-id.img.susercontent.com/file/` (anti-SSRF, validasi magic bytes JPEG/PNG/WebP, maks 5 MB), cegah job duplikat 24 jam, dan langsung antrekan `gemini_prompt`.
 - `GET /api/worker/items/{id}/context` — Worker, ambil metadata item + daftar scene (`prompt_en`, `mode`, `flow_project_url`, `selected_image`).
-- `GET /api/worker/media/{id}?kind=ref` — Worker, unduh foto referensi asli terpilih sebelum render `gflow video i2v`.
+- `GET /api/worker/media/{id}?kind=ref[&image_id=N|&slide=N]` — Worker, unduh 1 atau multi foto referensi asli produk sebelum Gemini / `gflow video r2v`.
 - `POST /api/worker/complete` — Worker (`DefaultBodyLimit` **`50 MB`**), unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.
 
 ## 8. Target Build & Deployment
-- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.41 MB`, SHA256 `e12ee48c...`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
+- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.39 MB`, SHA256 `f6a62ade...`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
 - **Laptop Istri (ZIP):** `powershell -ExecutionPolicy Bypass -File deploy\pack-worker-zip.ps1` → `dist-packages\affiliate-worker-windows.zip` (berisi `package.json`, `package-lock.json`, `dist/`, `scripts/` tanpa `.pyc`, `config/` tanpa `worker.env`/`.env`/`gemini_cookies.json`, `start-worker.bat`, `login-gemini.bat`, `login-gflow.bat`, `login-sekali.bat`). Di laptop istri: `npm ci --omit=dev` + `uv tool install gflow-cli` + `login-gflow.bat` sekali + `login-gemini.bat` sekali + `start-worker.bat` harian.
 - **GitHub:** `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, tag `v0.1.0`, `v0.1.1`, `v0.2.0`).

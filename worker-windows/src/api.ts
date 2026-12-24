@@ -87,24 +87,29 @@ export interface ItemSceneContext {
   clip_local_path: string | null;
 }
 
+export interface ItemImageContext {
+  id: number;
+  slide_no: number;
+  local_path: string;
+  width: number | null;
+  height: number | null;
+  quality_score: number | null;
+  is_selected?: boolean;
+}
+
 export interface ItemContextResponse {
   id: number;
   product_id: number;
   product_title: string;
   status: string;
+  storyboard_input?: string | null;
   flow_project_url: string | null;
   primary_listing: {
     platform: string;
     shop_name: string | null;
   } | null;
-  selected_image: {
-    id: number;
-    slide_no: number;
-    local_path: string;
-    width: number | null;
-    height: number | null;
-    quality_score: number | null;
-  } | null;
+  selected_image: ItemImageContext | null;
+  images?: ItemImageContext[];
   scenes: ItemSceneContext[];
 }
 
@@ -183,8 +188,15 @@ export class StudioApiClient {
     }
   }
 
-  async downloadRefImage(itemId: number, destPath: string): Promise<string> {
-    const url = `${this.cfg.studioApiUrl}/api/worker/media/${itemId}?kind=ref`;
+  async downloadRefImage(
+    itemId: number,
+    destPath: string,
+    opts?: { imageId?: number; slide?: number },
+  ): Promise<string> {
+    const params = new URLSearchParams({ kind: 'ref' });
+    if (opts?.imageId) params.set('image_id', String(opts.imageId));
+    else if (opts?.slide) params.set('slide', String(opts.slide));
+    const url = `${this.cfg.studioApiUrl}/api/worker/media/${itemId}?${params.toString()}`;
     const resp = await fetch(url, {
       method: 'GET',
       headers: this.authHeaders(),
@@ -204,6 +216,45 @@ export class StudioApiClient {
     fs.mkdirSync(path.dirname(finalPath), { recursive: true });
     fs.writeFileSync(finalPath, buf);
     return finalPath;
+  }
+
+  /**
+   * Downloads up to `maxRefs` real product reference photos (primary selected image first).
+   * Falls back cleanly to single primary image when older STB ignores image_id/slide query params.
+   */
+  async downloadAllRefImages(
+    itemId: number,
+    images: ItemImageContext[] | undefined,
+    destDir: string,
+    maxRefs: number,
+  ): Promise<string[]> {
+    const path = await import('node:path');
+    const limit = Math.max(1, maxRefs);
+    const ordered = [...(images || [])].sort((a, b) => {
+      if (Boolean(a.is_selected) !== Boolean(b.is_selected)) {
+        return a.is_selected ? -1 : 1;
+      }
+      return a.slide_no - b.slide_no;
+    });
+
+    const out: string[] = [];
+    for (const img of ordered.slice(0, limit)) {
+      try {
+        const dest = path.join(destDir, `ref_item_${itemId}_s${img.slide_no}`);
+        const saved = await this.downloadRefImage(itemId, dest, { imageId: img.id });
+        out.push(saved);
+      } catch {
+        // ignore individual slide download errors and keep remaining valid photos
+      }
+    }
+    if (out.length === 0) {
+      const single = await this.downloadRefImage(
+        itemId,
+        path.join(destDir, `ref_item_${itemId}`),
+      );
+      out.push(single);
+    }
+    return out;
   }
 
   heartbeat(params: {

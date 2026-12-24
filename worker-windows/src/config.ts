@@ -24,11 +24,18 @@ export interface WorkerConfig {
   gflowHome: string;
   gflowProfile: string;
   gflowModel: string;
+  gflowRenderMode: 'r2v' | 'i2v';
+  gflowMaxRefs: number;
+  gflowDuration: string;
   gflowMaxCredits: number | null;
   gflowExtendWithRef: boolean;
   gflowBrowserVisibility: 'auto' | 'headed' | 'headless';
   gflowExtendVisibility: 'auto' | 'headed' | 'headless';
   gflowTimeoutMs: number;
+  // Indonesian TTS voiceover + FFmpeg subtitle burn-in (gratis via edge-tts)
+  enableIdVoiceover: boolean;
+  idVoiceoverVoice: string;
+  idVoiceoverBin: string;
   // gemini-webapi settings (Gemini Web Pro, zero-F12 cookies via login-gemini.bat)
   geminiBridgeBin: string;
   geminiModel: string;
@@ -113,6 +120,16 @@ export function loadConfig(): WorkerConfig {
     Number.parseInt(process.env.GEMINI_TIMEOUT_MS || '360000', 10) || 360_000,
   );
 
+  const gflowRenderModeRaw = (process.env.GFLOW_RENDER_MODE || 'r2v').trim().toLowerCase();
+  const gflowRenderMode: 'r2v' | 'i2v' = gflowRenderModeRaw === 'i2v' ? 'i2v' : 'r2v';
+  const gflowMaxRefs = Math.min(
+    7,
+    Math.max(1, Number.parseInt(process.env.GFLOW_MAX_REFS || '3', 10) || 3),
+  );
+  const gflowDuration = (process.env.GFLOW_DURATION || '').trim();
+  const voRaw = (process.env.ENABLE_ID_VOICEOVER || '1').trim().toLowerCase();
+  const enableIdVoiceover = voRaw !== '0' && voRaw !== 'false' && voRaw !== 'no';
+
   return {
     studioApiUrl,
     workerId: (process.env.WORKER_ID || 'default').trim(),
@@ -139,6 +156,9 @@ export function loadConfig(): WorkerConfig {
       (process.env.GFLOW_CLI_HOME || '').trim() || path.join(rootDir, 'gflow_home'),
     gflowProfile: (process.env.GFLOW_PROFILE || 'default').trim(),
     gflowModel: (process.env.GFLOW_MODEL || 'veo-lite').trim(),
+    gflowRenderMode,
+    gflowMaxRefs,
+    gflowDuration,
     gflowMaxCredits,
     gflowExtendWithRef:
       (process.env.GFLOW_EXTEND_WITH_REF || '').trim() === '1' ||
@@ -146,6 +166,9 @@ export function loadConfig(): WorkerConfig {
     gflowBrowserVisibility,
     gflowExtendVisibility,
     gflowTimeoutMs,
+    enableIdVoiceover,
+    idVoiceoverVoice: (process.env.ID_VOICEOVER_VOICE || 'id-ID-GadisNeural').trim(),
+    idVoiceoverBin: (process.env.ID_VOICEOVER_BIN || 'uv').trim(),
     geminiBridgeBin: (process.env.GEMINI_BRIDGE_BIN || 'uv').trim(),
     geminiModel: (process.env.GEMINI_MODEL || 'gemini-helium').trim(),
     geminiCookiesFile:

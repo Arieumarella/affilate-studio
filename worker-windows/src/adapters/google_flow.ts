@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import type { ClaimedJob } from '../api';
 import type { WorkerConfig } from '../config';
 import { concatClips, generateThumbnail, renderPreview720p } from '../media';
+import { applyIndonesianVoiceoverAndSubtitles } from '../tts';
 import { AuthRequiredError, type AdapterContext } from './types';
 
 const execFileAsync = promisify(execFile);
@@ -227,6 +228,34 @@ function assertGflowSuccess(res: GflowRunResult, label: string): GflowCommandOut
   return parsed ?? { succeeded: true };
 }
 
+export function buildR2vArgs(params: {
+  refImagePaths: string[];
+  prompt: string;
+  outFile: string;
+  cfg: WorkerConfig;
+  projectId?: string | null;
+}): string[] {
+  const args = ['video', 'r2v', params.prompt];
+  for (const ref of params.refImagePaths) {
+    args.push('--ref', ref);
+  }
+  args.push('--aspect', '9:16', '--model', params.cfg.gflowModel);
+  if (params.cfg.gflowDuration) {
+    args.push('--duration', params.cfg.gflowDuration);
+  }
+  args.push('--out-file', params.outFile, '--json');
+  if (params.cfg.gflowProfile) {
+    args.push('--profile', params.cfg.gflowProfile);
+  }
+  if (params.projectId) {
+    args.push('--project', params.projectId);
+  }
+  if (params.cfg.gflowMaxCredits !== null) {
+    args.push('--max-credits', String(params.cfg.gflowMaxCredits));
+  }
+  return args;
+}
+
 export function buildI2vArgs(params: {
   refImagePath: string;
   prompt: string;
@@ -243,10 +272,11 @@ export function buildI2vArgs(params: {
     '9:16',
     '--model',
     params.cfg.gflowModel,
-    '--out-file',
-    params.outFile,
-    '--json',
   ];
+  if (params.cfg.gflowDuration) {
+    args.push('--duration', params.cfg.gflowDuration);
+  }
+  args.push('--out-file', params.outFile, '--json');
   if (params.cfg.gflowProfile) {
     args.push('--profile', params.cfg.gflowProfile);
   }
@@ -342,12 +372,16 @@ export class GoogleFlowCliAdapter {
     const workDir = path.join(ctx.config.rawVideosDir, `item_${itemId}`);
     fs.mkdirSync(workDir, { recursive: true });
 
-    // Download the exact original product reference image from STB.
-    const refImagePath = await ctx.api.downloadRefImage(
-      itemId,
-      path.join(workDir, `ref_item_${itemId}`),
+    // Download all real product reference images from STB (primary selected image first).
+    const maxRefs = ctx.config.gflowMaxRefs || 3;
+    const refImagePaths =
+      typeof ctx.api.downloadAllRefImages === 'function'
+        ? await ctx.api.downloadAllRefImages(itemId, itemCtx.images, workDir, maxRefs)
+        : [await ctx.api.downloadRefImage(itemId, path.join(workDir, `ref_item_${itemId}`))];
+    const refImagePath = refImagePaths[0];
+    console.log(
+      `[gflow] ${refImagePaths.length} foto referensi item #${itemId} siap (utama: ${refImagePath})`,
     );
-    console.log(`[gflow] Foto referensi item #${itemId} siap: ${refImagePath}`);
 
     const sortedScenes = [...itemCtx.scenes].sort((a, b) => a.scene_no - b.scene_no);
     let projectId = extractProjectIdFromUrl(itemCtx.flow_project_url);
@@ -393,16 +427,29 @@ export class GoogleFlowCliAdapter {
 
       let out: GflowCommandOutput;
       if (sc.scene_no === 1 || sc.mode === 'generate' || (!lastMediaId && !lastClipPath)) {
-        const args = buildI2vArgs({
-          refImagePath,
-          prompt,
-          outFile: clipPath,
-          cfg: ctx.config,
-          projectId,
-        });
-        console.log(`[gflow] Scene ${sc.scene_no} (i2v) mulai...`);
+        const useR2v = ctx.config.gflowRenderMode !== 'i2v' && refImagePaths.length >= 1;
+        const primaryMode = useR2v ? 'r2v' : 'i2v';
+        let args = useR2v
+          ? buildR2vArgs({
+              refImagePaths,
+              prompt,
+              outFile: clipPath,
+              cfg: ctx.config,
+              projectId,
+            })
+          : buildI2vArgs({
+              refImagePath,
+              prompt,
+              outFile: clipPath,
+              cfg: ctx.config,
+              projectId,
+            });
+        console.log(
+          `[gflow] Scene ${sc.scene_no} (${primaryMode}${useR2v ? `, ${refImagePaths.length} foto ref` : ''}) mulai...`,
+        );
         const maxAttempts = 3;
         let res: GflowRunResult | null = null;
+        let fellBackToI2v = false;
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           if (ctx.shouldStopNow()) {
             throw new Error('Dihentikan paksa oleh user saat render Google Flow.');
@@ -411,13 +458,54 @@ export class GoogleFlowCliAdapter {
           if (res.exitCode === 0) break;
 
           console.error(
-            `[gflow] Raw stderr (i2v attempt ${attempt}/${maxAttempts}):`,
+            `[gflow] Raw stderr (${primaryMode} attempt ${attempt}/${maxAttempts}):`,
             res.stderr.slice(-1500),
           );
           console.error(
-            `[gflow] Raw stdout (i2v attempt ${attempt}/${maxAttempts}):`,
+            `[gflow] Raw stdout (${primaryMode} attempt ${attempt}/${maxAttempts}):`,
             res.stdout.slice(-1500),
           );
+
+          const rawText = [
+            res.parsed?.problem?.detail,
+            res.parsed?.error?.detail,
+            res.parsed?.error_message,
+            res.stderr,
+            res.stdout,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          const charged =
+            res.parsed?.charged ||
+            res.parsed?.error?.charged ||
+            res.parsed?.problem?.charged;
+          const isUnsupportedR2v =
+            useR2v &&
+            !fellBackToI2v &&
+            res.exitCode !== 3 &&
+            charged !== 'maybe' &&
+            (rawText.includes('does not support') ||
+              rawText.includes('unsupported') ||
+              rawText.includes('no such command') ||
+              rawText.includes('reference-to-video') ||
+              rawText.includes('reference limit') ||
+              rawText.includes('duration control'));
+
+          if (isUnsupportedR2v) {
+            fellBackToI2v = true;
+            console.warn(
+              `[gflow] r2v belum didukung pada model/akun ini (0 kredit). Fallback 1× ke i2v dengan foto utama...`,
+            );
+            args = buildI2vArgs({
+              refImagePath,
+              prompt,
+              outFile: clipPath,
+              cfg: ctx.config,
+              projectId,
+            });
+            continue;
+          }
 
           if (attempt < maxAttempts && isSafePreSubmitTimeout(res)) {
             console.warn(
@@ -430,7 +518,7 @@ export class GoogleFlowCliAdapter {
           }
           break;
         }
-        out = assertGflowSuccess(res!, `Scene ${sc.scene_no} (i2v)`);
+        out = assertGflowSuccess(res!, `Scene ${sc.scene_no} (${fellBackToI2v ? 'i2v-fallback' : primaryMode})`);
       } else {
         const source = lastMediaId || lastClipPath!;
         const args = buildExtendArgs({
@@ -515,9 +603,32 @@ export class GoogleFlowCliAdapter {
     const combinedRawPath = path.join(workDir, `combined_job_${job.id}.mp4`);
     await concatClips(clipPathsToConcat, combinedRawPath, ctx.config.ffmpegPath);
 
+    let videoForPreview = combinedRawPath;
+    const voiceoverText = (itemCtx.storyboard_input || '').trim();
+    if (ctx.config.enableIdVoiceover && voiceoverText) {
+      const voicedPath = path.join(workDir, `voiced_job_${job.id}.mp4`);
+      const voRes = await applyIndonesianVoiceoverAndSubtitles({
+        inputVideo: combinedRawPath,
+        outputVideo: voicedPath,
+        text: voiceoverText,
+        voice: ctx.config.idVoiceoverVoice || 'id-ID-GadisNeural',
+        ttsBin: ctx.config.idVoiceoverBin || 'uv',
+        ffmpegPath: ctx.config.ffmpegPath,
+        workDir,
+      });
+      if (voRes.applied) {
+        console.log(`[tts] Voiceover & subtitle Bahasa Indonesia berhasil ditempel.`);
+        videoForPreview = voicedPath;
+      } else {
+        console.warn(
+          `[tts] Lewati voiceover/subtitle (${voRes.reason || 'gagal'}). Tetap pakai video asli Flow.`,
+        );
+      }
+    }
+
     const previewPath = path.join(workDir, `preview720p_job_${job.id}.mp4`);
     const thumbPath = path.join(workDir, `thumb_job_${job.id}.jpg`);
-    await renderPreview720p(combinedRawPath, previewPath, ctx.config.ffmpegPath);
+    await renderPreview720p(videoForPreview, previewPath, ctx.config.ffmpegPath);
     await generateThumbnail(previewPath, thumbPath, ctx.config.ffmpegPath);
 
     const previewBase64 = fs.readFileSync(previewPath).toString('base64');

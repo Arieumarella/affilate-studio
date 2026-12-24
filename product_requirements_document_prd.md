@@ -34,12 +34,11 @@
        -> Auto-Pick Foto terbersih (fallback ke toko #2 jika foto #1 buruk)
 [3. Worker Laptop Istri — Produksi Video Otomatis]
      • Gemini Web Pro via `gemini-webapi` 2.1.1 (Milestone 5b — SELESAI & VERIFIED PRO `gemini-helium`)
-       -> login sekali via `login-gemini.bat` (tanpa F12)
-       -> unggah foto asli terpilih -> JSON scene + caption TikTok/Shopee terpisah
+       -> kirim hingga 3 foto asli produk sekaligus + aturan HALAL Indonesia
+       -> output 1 scene 8–10 detik (hook kuat, continuous shot) + `voiceover_id` + caption TikTok/Shopee terpisah
      • Google Flow via `gflow-cli` (SELESAI & LIVE-VERIFIED)
-       -> unduh foto asli terpilih dari STB -> `gflow video i2v` (Scene 1)
-       -> `gflow video extend` headed tanpa `--ref`/`--aspect` (Scene 2..N) -> .mp4
-     • FFmpeg lokal -> preview 720p (+faststart) + thumbnail JPG -> upload STB (limit 50 MB)
+       -> default `gflow video r2v` multi-foto referensi (hingga 3 foto untuk `veo-lite`, fallback 1× ke `i2v`)
+       -> FFmpeg + `edge-tts` gratis (voiceover + subtitle Bahasa Indonesia) -> preview 720p (+faststart) -> upload STB
 [4. Meja QC — Satu-Satunya Gerbang Review User]  (SELESAI)
      Tampil berdampingan: preview video 9:16 + foto asli terpilih + toko +
      rating/ulasan + velocity + komisi + product_url + affiliate_url.
@@ -91,7 +90,7 @@
 
 ## 7. Kriteria Keberhasilan MVP
 1. **[TERCAPAI]** `studio-api` terkompilasi statis ke `aarch64-unknown-linux-musl` (`v0.2.0`, `7.24 MB` di `release/stb/`, limit upload `50 MB`, update STB via `git pull`) dan berjalan stabil di loopback STB #1.
-2. **[TERCAPAI]** Parser angka Indonesia (`rb`/`jt`), *weighted rating*, *velocity delta snapshot*, `POST /api/worker/shopee-import`, `performance_logs`, dan guard `ALREADY_QUEUED` lulus seluruh `cargo test` (`16/16 passed`).
+2. **[TERCAPAI]** Parser angka Indonesia (`rb`/`jt`), *weighted rating*, *velocity delta snapshot*, `POST /api/worker/shopee-import`, `performance_logs`, guard `ALREADY_QUEUED`, dan multi-ref `?image_id=`/`?slide=` + `voiceover_id` lulus seluruh `cargo test` (`17/17 passed`).
 3. **[TERCAPAI]** Status worker berubah otomatis `OFFLINE` → `IDLE_STANDBY` (`Live`) saat `start-worker.bat` dijalankan di laptop istri.
 4. **[SEBAGIAN TERCAPAI]** Pipeline `hybrid` sudah jalan *live*, **`shopee-collector/` v0.3.0** (Auto-Sync) & **Milestone 5b (`gemini-webapi`, `WORKER_MODE=pro`)** sudah selesai dan lulus unit test. Tinggal uji login live `login-gemini.bat` dan implementasi **Milestone 4b** (`tiktok_affiliate.ts`).
 5. **[TERCAPAI]** Aksi `Approve`, `Regen`, dan `Reject` aman dari *double-tap* (`409 Conflict`).
