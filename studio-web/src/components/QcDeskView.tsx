@@ -178,7 +178,7 @@ function QcDetailPanel({
 
   const [fromSceneNo, setFromSceneNo] = useState(item.scenes[0]?.scene_no ?? 1);
   const [rejectReason, setRejectReason] = useState('');
-  const [cooldownDays, setCooldownDays] = useState(30);
+  const [cooldownDaysText, setCooldownDaysText] = useState('30');
   const [showRejectBox, setShowRejectBox] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const busy = busyAction !== null;
@@ -230,7 +230,7 @@ function QcDetailPanel({
       await onAction(item.id, {
         action: 'reject',
         reason: rejectReason.trim() || 'Tidak lolos QC visual / produk',
-        cooldown_days: cooldownDays,
+        cooldown_days: Math.min(365, Math.max(1, Number.parseInt(cooldownDaysText, 10) || 30)),
       });
       setShowRejectBox(false);
     } finally {
@@ -593,11 +593,10 @@ function QcDetailPanel({
             <label className="flex items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 sm:col-span-3">
               <span>Cooldown</span>
               <input
-                type="number"
-                min={1}
-                max={365}
-                value={cooldownDays}
-                onChange={(e) => setCooldownDays(Math.max(1, Number(e.target.value) || 30))}
+                type="text"
+                inputMode="numeric"
+                value={cooldownDaysText}
+                onChange={(e) => setCooldownDaysText(e.target.value.replace(/[^0-9]/g, ''))}
                 className="w-12 rounded border border-slate-300 px-1 py-0.5 text-center font-semibold"
               />
               <span>hr</span>

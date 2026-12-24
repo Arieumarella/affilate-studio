@@ -46,13 +46,16 @@ export function OverviewBar({
   onControl: (action: WorkerAction, maxJobs: number) => void;
   onJumpToTab: (tab: TutorialTargetTab, queueFilter?: string) => void;
 }) {
-  const [maxJobs, setMaxJobs] = useState(worker?.max_jobs_per_run ?? 2);
+  const [maxJobsText, setMaxJobsText] = useState(String(worker?.max_jobs_per_run ?? 2));
+  const [editingMaxJobs, setEditingMaxJobs] = useState(false);
 
   useEffect(() => {
-    if (worker?.max_jobs_per_run) {
-      setMaxJobs(worker.max_jobs_per_run);
+    if (!editingMaxJobs && worker?.max_jobs_per_run) {
+      setMaxJobsText(String(worker.max_jobs_per_run));
     }
-  }, [worker?.max_jobs_per_run]);
+  }, [worker?.max_jobs_per_run, editingMaxJobs]);
+
+  const maxJobs = Math.min(10, Math.max(1, Number.parseInt(maxJobsText, 10) || 2));
 
   const status = (worker?.status ?? 'OFFLINE').toUpperCase();
   const q = worker?.queues ?? {
@@ -196,14 +199,15 @@ export function OverviewBar({
             >
               <span className="whitespace-nowrap">Max job</span>
               <input
-                type="number"
-                min={1}
-                max={10}
-                value={maxJobs}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  if (!Number.isNaN(n)) setMaxJobs(Math.min(10, Math.max(1, n)));
+                type="text"
+                inputMode="numeric"
+                value={maxJobsText}
+                onFocus={() => setEditingMaxJobs(true)}
+                onBlur={() => {
+                  setEditingMaxJobs(false);
+                  setMaxJobsText(String(maxJobs));
                 }}
+                onChange={(e) => setMaxJobsText(e.target.value.replace(/[^0-9]/g, ''))}
                 className="w-12 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-center text-xs font-semibold text-slate-900 outline-none focus:border-slate-900"
               />
             </label>
