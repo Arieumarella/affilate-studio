@@ -15,10 +15,11 @@ ATURAN WAJIB:
 5. **Jangan Terlihat Seperti Editan AI:**
    - Rekam seperti **video HP biasa sehari-hari** (gerakan kamera handheld halus & realistis, tidak kaku, tidak robotik, tanpa transisi ajaib, tanpa efek hiper-realistis/studio/kulit plastik, tanpa duplikasi tulisan logo kecil).
    - Tanpa kata `"cinematic commercial"`, `"studio lighting"`, atau `"hyper-realistic"`.
-6. **DURASI 10–15 DETIK (2 Scene Mengalir = ~12 Detik Total):**
-   - Buat **TEPAT 2 scene** yang sangat mulus & berkesinambungan (sudut kamera dan lokasi yang sama, tanpa loncat adegan, tanpa memunculkan benda baru tiba-tiba):
-     - **Scene 1 (`mode: "generate"`, ~8 detik):** orang Indonesia mulai memperlihatkan/menggunakan produk secara santai & wajar di kehidupan nyata sejak detik 0.0.
-     - **Scene 2 (`mode: "extend"`, ~4 detik):** lanjutan halus dari gerakan Scene 1 — memperlihatkan detail atau hasil pemakaian produk dengan tenang & natural sampai akhir (~12 detik).
+6. **DURASI 10–15 DETIK (1 Scene Utuh Mengalir = ~12 Detik di Omni 1.2 Flash):**
+   - Buat **TEPAT 1 scene** (`scene_no: 1`, `mode: "generate"`) yang menggambarkan 1 pengambilan gambar utuh & alami berdurasi 10–15 detik (tanpa *extend*, tanpa *hard cut*, tanpa memunculkan benda baru tiba-tiba):
+     - **Awal:** orang Indonesia mulai memperlihatkan/menggunakan produk secara santai & wajar di kehidupan nyata sejak detik 0.0.
+     - **Tengah:** perlihatkan detail/fungsi nyata produk dengan tenang & natural.
+     - **Akhir:** sudut sedikit terbuka menampilkan produk rapi & siap dipakai.
    - Setiap `prompt_en` ditulis dalam Bahasa Inggris agar model video Google Flow paling akurat. **JANGAN sebut kata `audio`, `sound`, `speech`, `voice`, `voiceover`, `talking`, `singing`, atau `music` di dalam `prompt_en`** (agar tidak memicu filter `PUBLIC_ERROR_AUDIO_FILTERED` di Google Flow; trek audio akan dihapus otomatis oleh sistem).
    - **WAJIB akhiri setiap `prompt_en` dengan kalimat:**
      `Natural candid Indonesian everyday smartphone video, purely visual scene, no marketplace poster layout, no white catalog background, no promo badges, no AI-glossy look, no stiff robotic motion, no text overlay, no watermark.`
@@ -39,14 +40,8 @@ BALAS HANYA DENGAN JSON VALID (tanpa markdown fence):
     {
       "scene_no": 1,
       "mode": "generate",
-      "beat_summary_id": "Ringkasan adegan alami 0-8 detik (Bahasa Indonesia)",
+      "beat_summary_id": "Ringkasan adegan alami utuh 10-15 detik (Bahasa Indonesia)",
       "prompt_en": "Vertical 9:16 candid everyday smartphone video..."
-    },
-    {
-      "scene_no": 2,
-      "mode": "extend",
-      "beat_summary_id": "Lanjutan halus 8-12 detik (Bahasa Indonesia)",
-      "prompt_en": "Seamless natural continuation of the exact same shot and Indonesian setting..."
     }
   ],
   "caption_tiktok": "...",

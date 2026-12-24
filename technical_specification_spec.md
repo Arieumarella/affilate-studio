@@ -173,10 +173,10 @@ Hasil verifikasi *live* pada akun `flow.google.com`:
   - `GFLOW_BIN=gflow`
   - `GFLOW_CLI_HOME=C:\affiliate-worker\gflow_home`
   - `GFLOW_PROFILE=<nama_folder_profile_tanpa_prefix>` *(otomatis dibuat `gflow auth login --browser chrome` dari akun Google)*
-  - `GFLOW_MODEL=veo-lite`
+  - `GFLOW_MODEL=omni-1.2-flash`
   - `GFLOW_RENDER_MODE=r2v` *(default `r2v` multi-foto referensi asli; opsi `i2v`)*
-  - `GFLOW_MAX_REFS=3` *(maks foto asli ke Gemini & Flow `r2v`: `veo-lite` maks `3`, `omni-flash` maks `7`)*
-  - `GFLOW_DURATION=` *(kosong = default `veo-lite` ~8s + 1 `extend` ~4s = ~12s; untuk `omni-1.2-flash` bisa set `10–15` 1 klip tanpa `extend`)*
+  - `GFLOW_MAX_REFS=3` *(maks foto asli ke Gemini & Flow `r2v`: `omni-1.2-flash` maks `7`, `veo-lite` maks `3`)*
+  - `GFLOW_DURATION=12` *(default `12s` untuk `omni-1.2-flash` 1 klip utuh 10–15s tanpa `extend`)*
   - `GFLOW_STRIP_AUDIO=1` *(default `1` — FFmpeg `-an` agar hasil video 100% bisu tanpa suara/musik)*
   - `ENABLE_ID_VOICEOVER=0` *(default `0` nonaktif; bisa diaktifkan lagi kapan saja)*
   - `GFLOW_MAX_CREDITS=20` *(opsional, batas aman kredit per scene)*

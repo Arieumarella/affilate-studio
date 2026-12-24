@@ -35,9 +35,9 @@
 [3. Worker Laptop Istri — Produksi Video Otomatis]
      • Gemini Web Pro via `gemini-webapi` 2.1.1 (Milestone 5b — SELESAI & VERIFIED PRO `gemini-helium`)
        -> kirim hingga 3 foto asli produk sekaligus (adaptif semua kategori, karakter & setting natural Indonesia, tanpa AI-glossy/poster)
-       -> output 2 scene mengalir **10–15 detik (~12s)** **tanpa hook, tanpa suara/musik, tanpa teks** + caption TikTok/Shopee terpisah
+       -> output 1 scene utuh **10–15 detik (~12s)** **tanpa hook, tanpa suara/musik, tanpa teks** + caption TikTok/Shopee terpisah
      • Google Flow via `gflow-cli` (SELESAI & LIVE-VERIFIED)
-       -> `veo-lite`: `r2v` ~8s + 1 `extend` ~4s = ~12s (atau `omni-1.2-flash` 1 klip 10–15s)
+       -> default **`omni-1.2-flash` `r2v` 1 klip 12 detik** (multi-foto asli tanpa `extend`)
        -> FFmpeg `-an` (**video bisu murni**) -> preview 720p -> upload STB
 [4. Meja QC — Satu-Satunya Gerbang Review User]  (SELESAI)
      Tampil berdampingan: preview video 9:16 + foto asli terpilih + toko +

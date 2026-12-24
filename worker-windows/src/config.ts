@@ -130,7 +130,7 @@ export function loadConfig(): WorkerConfig {
     7,
     Math.max(1, Number.parseInt(process.env.GFLOW_MAX_REFS || '3', 10) || 3),
   );
-  const gflowDuration = (process.env.GFLOW_DURATION || '').trim();
+  const gflowDuration = (process.env.GFLOW_DURATION || '12').trim();
   const stripAudioRaw = (process.env.GFLOW_STRIP_AUDIO || '1').trim().toLowerCase();
   const gflowStripAudio = stripAudioRaw !== '0' && stripAudioRaw !== 'false' && stripAudioRaw !== 'no';
   const voRaw = (process.env.ENABLE_ID_VOICEOVER || '0').trim().toLowerCase();
@@ -163,7 +163,7 @@ export function loadConfig(): WorkerConfig {
     gflowHome:
       (process.env.GFLOW_CLI_HOME || '').trim() || path.join(rootDir, 'gflow_home'),
     gflowProfile: (process.env.GFLOW_PROFILE || 'default').trim(),
-    gflowModel: (process.env.GFLOW_MODEL || 'veo-lite').trim(),
+    gflowModel: (process.env.GFLOW_MODEL || 'omni-1.2-flash').trim(),
     gflowRenderMode,
     gflowMaxRefs,
     gflowDuration,
