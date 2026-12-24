@@ -77,7 +77,7 @@ export default function App() {
     setToast({ kind, text });
     window.setTimeout(() => {
       setToast((prev) => (prev?.text === text ? null : prev));
-    }, 3500);
+    }, kind === 'err' ? 6500 : 4000);
   }, []);
 
   const handleUnauthorized = useCallback(() => {
@@ -450,7 +450,7 @@ export default function App() {
                 </div>
                 {pendingQcItems.length === 0 ? (
                   <p className="py-6 text-center text-xs text-slate-500">
-                    Belum ada item menunggu QC. Cari produk dari Shopee Collector v0.3 lalu klik Jalankan Worker Browser.
+                    Belum ada item menunggu QC. Cari produk dari Shopee Collector v0.3.2, pilih di tab Riset, lalu klik Jalankan Worker Browser.
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100">
@@ -558,14 +558,21 @@ export default function App() {
             onAddKeyword={handleAddKeyword}
             onEnqueueCandidates={async (selected) => {
               const res = await enqueueCandidates(token, selected);
-              if (res.created_jobs.length > 0) {
+              if (res.created_jobs.length > 0 && res.skipped.length === 0) {
                 notify(
                   `${res.created_jobs.length} video masuk antrean! Buka Overview lalu klik "Jalankan Worker Browser" (Max job = ${Math.min(10, res.created_jobs.length * 2)}).`,
                 );
+              } else if (res.created_jobs.length > 0) {
+                notify(
+                  `${res.created_jobs.length} video masuk antrean, ${res.skipped.length} produk dilewati.`,
+                  'err',
+                );
               } else {
-                notify('Tidak ada video yang berhasil diantrekan.', 'err');
+                const reason = res.skipped[0]?.reason ?? 'alasan tidak diketahui';
+                notify(`Gagal mengantrekan video: ${reason}`, 'err');
               }
               await refreshAll();
+              return res;
             }}
             onDeleteCandidate={async (id) => {
               await deleteCandidate(token, id);
@@ -573,6 +580,7 @@ export default function App() {
               await refreshAll();
             }}
             onOpenSettings={() => setTab('settings')}
+            onOpenOverview={() => setTab('overview')}
           />
         )}
 

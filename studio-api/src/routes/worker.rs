@@ -736,50 +736,96 @@ fn sniff_image_ext(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-pub(crate) async fn download_shopee_images(
+pub(crate) async fn download_shopee_images_detailed(
     media_dir: &Path,
     listing_id: i64,
     urls: &[String],
-) -> Vec<(i64, String, usize)> {
+) -> (Vec<(i64, String, usize)>, Option<String>) {
     let Ok(client) = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
+        .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
         .build()
     else {
-        return Vec::new();
+        return (Vec::new(), Some("gagal inisialisasi HTTP client untuk CDN".to_string()));
     };
 
+    if urls.is_empty() {
+        return (Vec::new(), Some("produk tidak memiliki URL foto di daftar kandidat".to_string()));
+    }
+
     let mut saved = Vec::new();
+    let mut last_err: Option<String> = None;
     let mut slide_no = 1i64;
     for raw_url in urls.iter().take(5) {
         if saved.len() >= 3 {
             break;
         }
-        if !is_allowed_shopee_image_url(raw_url) {
+        let trimmed = raw_url.trim();
+        if !is_allowed_shopee_image_url(trimmed) {
+            tracing::warn!(listing_id, url = trimmed, "shopee image rejected by allowlist");
+            last_err = Some("URL foto tidak sesuai allowlist CDN Shopee".to_string());
             continue;
         }
-        let Ok(resp) = client.get(raw_url.trim()).send().await else {
-            continue;
+        let resp = match client
+            .get(trimmed)
+            .header("Referer", "https://shopee.co.id/")
+            .header("Accept", "image/jpeg,image/png,image/webp,*/*;q=0.8")
+            .send()
+            .await
+        {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::warn!(listing_id, url = trimmed, error = %e, "shopee image request failed");
+                last_err = Some(format!("koneksi ke CDN Shopee gagal: {e}"));
+                continue;
+            }
         };
-        if !resp.status().is_success() {
+        let status = resp.status();
+        if !status.is_success() {
+            tracing::warn!(listing_id, url = trimmed, %status, "shopee image HTTP error");
+            last_err = Some(format!("CDN Shopee menolak unduhan (HTTP {status})"));
             continue;
         }
-        let Ok(bytes) = resp.bytes().await else {
-            continue;
+        let bytes = match resp.bytes().await {
+            Ok(b) => b,
+            Err(e) => {
+                tracing::warn!(listing_id, url = trimmed, error = %e, "shopee image body read failed");
+                last_err = Some(format!("gagal membaca byte foto dari CDN: {e}"));
+                continue;
+            }
         };
         if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
+            tracing::warn!(listing_id, url = trimmed, len = bytes.len(), "shopee image invalid size");
+            last_err = Some(format!("ukuran foto tidak valid ({} byte)", bytes.len()));
             continue;
         }
         let Some(ext) = sniff_image_ext(&bytes) else {
+            tracing::warn!(listing_id, url = trimmed, len = bytes.len(), "shopee image unsupported format");
+            last_err = Some("format file foto bukan JPEG/PNG/WebP".to_string());
             continue;
         };
         let fname = format!("shopee_{listing_id}_s{slide_no}.{ext}");
-        if let Ok(rel) = write_media_bytes(media_dir, "product_images", &fname, &bytes) {
-            saved.push((slide_no, rel, bytes.len()));
-            slide_no += 1;
+        match write_media_bytes(media_dir, "product_images", &fname, &bytes) {
+            Ok(rel) => {
+                saved.push((slide_no, rel, bytes.len()));
+                slide_no += 1;
+            }
+            Err(e) => {
+                tracing::warn!(listing_id, fname, error = %e, "shopee image write failed");
+                last_err = Some(format!("gagal menyimpan foto ke server: {e}"));
+            }
         }
     }
-    saved
+    (saved, last_err)
+}
+
+pub(crate) async fn download_shopee_images(
+    media_dir: &Path,
+    listing_id: i64,
+    urls: &[String],
+) -> Vec<(i64, String, usize)> {
+    download_shopee_images_detailed(media_dir, listing_id, urls).await.0
 }
 
 pub async fn worker_shopee_import(

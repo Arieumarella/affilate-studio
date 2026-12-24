@@ -9,7 +9,7 @@ use crate::auth::require_admin;
 use crate::db::log_event;
 use crate::error::AppError;
 use crate::models::CandidatePoolDto;
-use crate::routes::worker::download_shopee_images;
+use crate::routes::worker::download_shopee_images_detailed;
 use crate::state::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -203,12 +203,16 @@ pub async fn enqueue_candidates(
 
         let downloaded = if existing_img_count == 0 {
             let urls: Vec<String> = serde_json::from_str(&imgs_json).unwrap_or_default();
-            let imgs = download_shopee_images(&state.config.media_dir, listing_id, &urls).await;
+            let (imgs, dl_err) =
+                download_shopee_images_detailed(&state.config.media_dir, listing_id, &urls).await;
             if imgs.is_empty() {
+                let reason = dl_err
+                    .unwrap_or_else(|| "foto asli produk gagal diunduh dari CDN".to_string());
+                tracing::warn!(candidate_id = cand_id, listing_id, %reason, "candidate enqueue skipped");
                 skipped.push(json!({
                     "candidate_id": cand_id,
                     "title": title,
-                    "reason": "foto asli produk gagal diunduh dari CDN"
+                    "reason": reason
                 }));
                 continue;
             }

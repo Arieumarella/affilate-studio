@@ -12,7 +12,7 @@
 [STB #1: cloudflared] ──► http://127.0.0.1:<PORT> (loopback only; default template 8787, aktif 8788)
                              │
                              ▼
-                  [studio-api (1 Rust Binary, 7.63 MB di release/stb/)]
+                  [studio-api (1 Rust Binary, 7.68 MB di release/stb/)]
                   ├── Axum 0.8 HTTP + SSE (keepalive 20s) + 50 MB limit pada /api/worker/complete
                   ├── SQLite WAL (rusqlite 0.32 bundled)
                   ├── Embedded UI (React 18 + Vite 6 + Tailwind v4 via rust-embed)
@@ -228,6 +228,6 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - `POST /api/worker/complete` — Worker (`DefaultBodyLimit` **`50 MB`**), unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.
 
 ## 8. Target Build & Deployment
-- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.63 MB`, SHA256 `e7a455ad2ccb33b05710b88d19a7dfee13c425eb454baa53ffde7c6823d00dac`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
+- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.68 MB`, SHA256 `1560a106e5aae27f5c35e6a39d574b878188b8dfdd258ce6332e3ba63f28b91f`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
 - **Laptop Istri (ZIP):** `powershell -ExecutionPolicy Bypass -File deploy\pack-worker-zip.ps1` → `dist-packages\affiliate-worker-windows.zip` (berisi `package.json`, `package-lock.json`, `dist/`, `scripts/` tanpa `.pyc`, `config/` tanpa `worker.env`/`.env`/`gemini_cookies.json`, `start-worker.bat`, `login-gemini.bat`, `login-gflow.bat`, `login-sekali.bat`). Di laptop istri: `npm ci --omit=dev` + `uv tool install gflow-cli` + `login-gflow.bat` sekali + `login-gemini.bat` sekali + `start-worker.bat` harian.
 - **GitHub:** `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, tag `v0.1.0`, `v0.1.1`, `v0.2.0`).

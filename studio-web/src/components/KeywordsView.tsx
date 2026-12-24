@@ -1,6 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
   CheckSquare,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Image as ImageIcon,
   Play,
@@ -9,9 +14,23 @@ import {
   Sparkles,
   Square,
   Trash2,
+  X,
+  ZoomIn,
 } from 'lucide-react';
 import type { AutoPickConfig, CandidatePoolItem, KeywordRow } from '../types';
 import { Card, Spinner, StatusBadge, formatShortTime } from './Badge';
+
+export interface EnqueueResult {
+  created_items: number[];
+  created_jobs: number[];
+  skipped: Array<{ candidate_id: number; title?: string; reason: string }>;
+}
+
+interface InlineFeedback {
+  kind: 'ok' | 'warn' | 'err';
+  title: string;
+  details?: string[];
+}
 
 interface SelectionState {
   videoCount: number;
@@ -33,6 +52,7 @@ export function KeywordsView({
   onEnqueueCandidates,
   onDeleteCandidate,
   onOpenSettings,
+  onOpenOverview,
 }: {
   keywords: KeywordRow[];
   candidates: CandidatePoolItem[];
@@ -49,9 +69,10 @@ export function KeywordsView({
       video_count: number;
       scenario_hints: string[];
     }>,
-  ) => Promise<void>;
+  ) => Promise<EnqueueResult>;
   onDeleteCandidate: (id: number) => Promise<void>;
   onOpenSettings: () => void;
+  onOpenOverview?: () => void;
 }) {
   const [keyword, setKeyword] = useState('');
   const [niche, setNiche] = useState('');
@@ -63,6 +84,37 @@ export function KeywordsView({
   const [selections, setSelections] = useState<Record<number, SelectionState>>({});
   const [enqueueing, setEnqueueing] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [feedback, setFeedback] = useState<InlineFeedback | null>(null);
+  const [preview, setPreview] = useState<{ item: CandidatePoolItem; index: number } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!preview) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPreview(null);
+      } else if (e.key === 'ArrowRight' && preview.item.image_urls.length > 1) {
+        setPreview((p) =>
+          p
+            ? { ...p, index: (p.index + 1) % p.item.image_urls.length }
+            : null,
+        );
+      } else if (e.key === 'ArrowLeft' && preview.item.image_urls.length > 1) {
+        setPreview((p) =>
+          p
+            ? {
+                ...p,
+                index:
+                  (p.index - 1 + p.item.image_urls.length) % p.item.image_urls.length,
+              }
+            : null,
+        );
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [preview]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -134,14 +186,60 @@ export function KeywordsView({
   const handleEnqueue = async () => {
     if (selectedIds.length === 0) return;
     setEnqueueing(true);
+    setFeedback(null);
     try {
       const payload = selectedIds.map((id) => ({
         candidate_id: id,
         video_count: selections[id].videoCount,
         scenario_hints: selections[id].hints.map((h) => h.trim()),
       }));
-      await onEnqueueCandidates(payload);
-      setSelections({});
+      const res = await onEnqueueCandidates(payload);
+      const skippedDetails = res.skipped.map(
+        (s) => `${s.title || `Kandidat #${s.candidate_id}`}: ${s.reason}`,
+      );
+      const skippedIds = new Set(res.skipped.map((s) => s.candidate_id));
+
+      if (res.created_jobs.length > 0 && res.skipped.length === 0) {
+        setSelections({});
+        setFeedback({
+          kind: 'ok',
+          title: `${res.created_jobs.length} video berhasil masuk antrean!`,
+          details: [
+            'Lanjut buka tab Overview lalu klik "Jalankan Worker Browser" untuk mulai produksi.',
+          ],
+        });
+      } else if (res.created_jobs.length > 0 && res.skipped.length > 0) {
+        setSelections((prev) => {
+          const next: Record<number, SelectionState> = {};
+          for (const id of Object.keys(prev).map(Number)) {
+            if (skippedIds.has(id)) next[id] = prev[id];
+          }
+          return next;
+        });
+        setFeedback({
+          kind: 'warn',
+          title: `${res.created_jobs.length} video masuk antrean, ${res.skipped.length} produk dilewati.`,
+          details: skippedDetails,
+        });
+      } else {
+        // Keep checkboxes intact so user sees which item failed and why
+        setFeedback({
+          kind: 'err',
+          title: 'Gagal mengantrekan video — tidak ada job yang dibuat.',
+          details:
+            skippedDetails.length > 0
+              ? skippedDetails
+              : ['Server tidak mengembalikan job baru. Cek log studio-api di STB.'],
+        });
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat menghubungi server.';
+      setFeedback({
+        kind: 'err',
+        title: 'Gagal mengantrekan video.',
+        details: [msg],
+      });
     } finally {
       setEnqueueing(false);
     }
@@ -212,6 +310,58 @@ export function KeywordsView({
 
       {/* Manual Product Picker Pool */}
       <Card className="p-4">
+        {feedback && (
+          <div
+            className={`mb-3 flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-xs ${
+              feedback.kind === 'ok'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                : feedback.kind === 'warn'
+                  ? 'border-amber-300 bg-amber-50 text-amber-950'
+                  : 'border-rose-300 bg-rose-50 text-rose-950'
+            }`}
+          >
+            <div className="flex items-start gap-2">
+              {feedback.kind === 'ok' ? (
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+              ) : (
+                <AlertCircle
+                  className={`mt-0.5 h-4 w-4 shrink-0 ${
+                    feedback.kind === 'warn' ? 'text-amber-700' : 'text-rose-700'
+                  }`}
+                />
+              )}
+              <div className="space-y-1">
+                <div className="font-semibold">{feedback.title}</div>
+                {feedback.details && feedback.details.length > 0 && (
+                  <ul className="list-disc space-y-0.5 pl-4 text-[11px] opacity-90">
+                    {feedback.details.map((d, i) => (
+                      <li key={i}>{d}</li>
+                    ))}
+                  </ul>
+                )}
+                {feedback.kind !== 'err' && onOpenOverview && (
+                  <button
+                    type="button"
+                    onClick={onOpenOverview}
+                    className="mt-1 inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                  >
+                    Buka Overview
+                    <ArrowRight className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              title="Tutup pesan"
+              className="rounded p-0.5 opacity-60 hover:bg-black/5 hover:opacity-100"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
@@ -292,32 +442,53 @@ export function KeywordsView({
                   }`}
                 >
                   <div className="flex gap-3">
-                    {/* Thumbnail */}
-                    <button
-                      type="button"
-                      onClick={() => toggleSelect(c.id)}
-                      className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100"
-                    >
-                      {thumb ? (
-                        <img
-                          src={thumb}
-                          alt={c.title}
-                          loading="lazy"
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-slate-400">
-                          <ImageIcon className="h-5 w-5" />
-                        </div>
-                      )}
-                      <span className="absolute top-1 left-1 rounded bg-white/90 p-0.5 text-slate-900 shadow-xs">
+                    {/* Thumbnail (click to preview large) + Checkbox badge */}
+                    <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
+                      <button
+                        type="button"
+                        disabled={c.image_urls.length === 0}
+                        onClick={() =>
+                          c.image_urls.length > 0 && setPreview({ item: c, index: 0 })
+                        }
+                        title={
+                          c.image_urls.length > 0
+                            ? 'Klik untuk perbesar foto produk'
+                            : 'Tidak ada foto'
+                        }
+                        className="group block h-full w-full disabled:cursor-default"
+                      >
+                        {thumb ? (
+                          <>
+                            <img
+                              src={thumb}
+                              alt={c.title}
+                              loading="lazy"
+                              className="h-full w-full object-cover transition group-hover:scale-105"
+                            />
+                            <span className="absolute right-1 bottom-1 inline-flex items-center gap-0.5 rounded bg-slate-900/75 px-1.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-xs">
+                              <ZoomIn className="h-2.5 w-2.5" />
+                              {c.image_urls.length}
+                            </span>
+                          </>
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center text-slate-400">
+                            <ImageIcon className="h-5 w-5" />
+                          </div>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleSelect(c.id)}
+                        title={isSelected ? 'Batal pilih produk' : 'Pilih produk'}
+                        className="absolute top-1 left-1 rounded bg-white/95 p-0.5 text-slate-900 shadow-xs hover:bg-white"
+                      >
                         {isSelected ? (
                           <CheckSquare className="h-4 w-4 text-emerald-700" />
                         ) : (
                           <Square className="h-4 w-4 text-slate-500" />
                         )}
-                      </span>
-                    </button>
+                      </button>
+                    </div>
 
                     {/* Info */}
                     <div className="min-w-0 flex-1 space-y-1">
@@ -372,7 +543,17 @@ export function KeywordsView({
                         </span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        {c.image_urls.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPreview({ item: c, index: 0 })}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-700 hover:text-sky-900"
+                          >
+                            <ZoomIn className="h-3 w-3" />
+                            Lihat {c.image_urls.length} foto
+                          </button>
+                        )}
                         <a
                           href={c.affiliate_url || c.product_url}
                           target="_blank"
@@ -625,6 +806,142 @@ export function KeywordsView({
           </table>
         </div>
       </Card>
+
+      {/* Product Image Preview Lightbox */}
+      {preview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-xs"
+          onClick={() => setPreview(null)}
+        >
+          <div
+            className="relative flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
+              <div className="min-w-0">
+                <h3 className="truncate text-sm font-semibold text-slate-900">
+                  {preview.item.title}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Foto {preview.index + 1} / {preview.item.image_urls.length} •{' '}
+                  {preview.item.shop_name ?? 'Toko'} • {formatRp(preview.item.price)} • Komisi{' '}
+                  {preview.item.commission_pct?.toFixed(0) ?? 0}%
+                  {preview.item.commission_xtra ? ' XTRA' : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreview(null)}
+                title="Tutup (Esc)"
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="relative flex flex-1 items-center justify-center bg-slate-100 p-4">
+              <img
+                src={preview.item.image_urls[preview.index]}
+                alt={`${preview.item.title} foto ${preview.index + 1}`}
+                className="max-h-[60vh] max-w-full rounded-lg object-contain shadow-sm"
+              />
+              {preview.item.image_urls.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreview((p) =>
+                        p
+                          ? {
+                              ...p,
+                              index:
+                                (p.index - 1 + p.item.image_urls.length) %
+                                p.item.image_urls.length,
+                            }
+                          : null,
+                      )
+                    }
+                    title="Foto sebelumnya (←)"
+                    className="absolute left-3 rounded-full bg-white/90 p-2 text-slate-800 shadow hover:bg-white"
+                  >
+                    <ChevronLeft className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPreview((p) =>
+                        p
+                          ? { ...p, index: (p.index + 1) % p.item.image_urls.length }
+                          : null,
+                      )
+                    }
+                    title="Foto berikutnya (→)"
+                    className="absolute right-3 rounded-full bg-white/90 p-2 text-slate-800 shadow hover:bg-white"
+                  >
+                    <ChevronRight className="h-5 w-5" />
+                  </button>
+                </>
+              )}
+            </div>
+
+            {preview.item.image_urls.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto border-t border-slate-200 bg-white px-4 py-2.5">
+                {preview.item.image_urls.map((url, idx) => (
+                  <button
+                    key={url + idx}
+                    type="button"
+                    onClick={() => setPreview((p) => (p ? { ...p, index: idx } : null))}
+                    className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 ${
+                      idx === preview.index
+                        ? 'border-emerald-600 ring-1 ring-emerald-500'
+                        : 'border-slate-200 opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <img
+                      src={url}
+                      alt={`Thumbnail ${idx + 1}`}
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-xs">
+              <a
+                href={preview.item.affiliate_url || preview.item.product_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-slate-700 hover:text-slate-950"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Buka di Shopee
+              </a>
+              <button
+                type="button"
+                onClick={() => toggleSelect(preview.item.id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  selections[preview.item.id]
+                    ? 'bg-emerald-700 text-white hover:bg-emerald-800'
+                    : 'bg-slate-900 text-white hover:bg-slate-800'
+                }`}
+              >
+                {selections[preview.item.id] ? (
+                  <>
+                    <CheckSquare className="h-3.5 w-3.5" />
+                    Sudah Dipilih
+                  </>
+                ) : (
+                  <>
+                    <Square className="h-3.5 w-3.5" />
+                    Pilih Produk Ini
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
