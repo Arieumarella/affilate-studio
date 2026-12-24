@@ -53,7 +53,7 @@
 
 ### 5.1. Overview & Worker Control Bar (Selesai)
 - Status real-time worker (`OFFLINE`, `IDLE_STANDBY`, `STARTING`, `RUNNING`, `PAUSED_AUTH`, `PAUSED_ERROR`, `STOPPING`) dengan **SSE Live** & background heartbeat saat render panjang.
-- Input `max_jobs_per_run` (default `3`, rentang `1–10`).
+- Input `max_jobs_per_run` (`1–30`, dengan info estimasi jumlah job aktif `DRAFTED*2 + RENDERING` & tombol quick-set), plus prioritas klaim otomatis **`flow_render → gemini_prompt → research`** agar 1 video selesai penuh sebelum lanjut ke video berikutnya.
 - Tombol kendali: **Jalankan Worker Browser**, **Hentikan Setelah Job Ini**, **Stop Paksa**, dan **Sudah Beres, Lanjutkan** (saat `PAUSED_AUTH`/`PAUSED_ERROR`).
 - Ringkasan jumlah antrean per status (`PENDING` keyword, `RENDERING`, `PENDING_QC`, `APPROVED`, `RESEARCH_INCOMPLETE`, `RENDER_FAILED`).
 
@@ -96,7 +96,7 @@
 
 ## 7. Kriteria Keberhasilan MVP
 1. **[TERCAPAI]** `studio-api` terkompilasi statis ke `aarch64-unknown-linux-musl` (`7.68 MB` di `release/stb/`, limit upload `50 MB`, update STB via `git pull`) dan berjalan stabil di loopback STB #1.
-2. **[TERCAPAI]** Parser angka Indonesia (`rb`/`jt`), *weighted rating*, *velocity delta snapshot*, `POST /api/worker/shopee-import` (`POOL_UPDATED`), **`candidate_pool` + bulk multi-video `POST /api/candidates/enqueue`**, `performance_logs`, guard `ALREADY_QUEUED`, multi-ref `?image_id=`/`?slide=`, serta filter baru **komisi ≥ 10% + `KOMISI XTRA` + terjual ≥ 100** lulus seluruh `cargo test` (`20/20 passed`).
+2. **[TERCAPAI]** Parser angka Indonesia (`rb`/`jt`), *weighted rating*, *velocity delta snapshot*, `POST /api/worker/shopee-import` (`POOL_UPDATED`), **`candidate_pool` + bulk multi-video `POST /api/candidates/enqueue`**, prioritas klaim **`flow_render → gemini_prompt → research`**, `performance_logs`, guard `ALREADY_QUEUED`, multi-ref `?image_id=`/`?slide=`, serta filter baru **komisi ≥ 10% + `KOMISI XTRA` + terjual ≥ 100** lulus seluruh `cargo test` (`21/21 passed`).
 3. **[TERCAPAI]** Status worker berubah otomatis `OFFLINE` → `IDLE_STANDBY` (`Live`) saat `start-worker.bat` dijalankan di laptop istri.
 4. **[TERCAPAI — Shopee → Gemini → Flow LIVE]** Pipeline **Shopee Collector `v0.3.2` → Pilih Manual & Multi-Video → Gemini Helium PRO → Omni 1.2 Flash 12s `r2v` bisu natural Indonesia → Meja QC** terverifikasi berjalan mulus. Tinggal implementasi **Milestone 4b** (`tiktok_affiliate.ts`) bila nanti dibutuhkan.
 5. **[TERCAPAI]** Aksi `Approve`, `Regen`, dan `Reject` aman dari *double-tap* (`409 Conflict`).

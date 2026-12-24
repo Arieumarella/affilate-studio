@@ -1559,3 +1559,70 @@ async fn test_candidate_pool_and_multi_video_enqueue() {
 
     let _ = std::fs::remove_dir_all(&media_dir);
 }
+
+#[tokio::test]
+async fn test_worker_claim_prioritizes_flow_render_over_gemini_prompt() {
+    let media_dir = temp_media_dir("claim_priority");
+    let state = test_state(media_dir.clone());
+    let app = build_router(state.clone());
+
+    let (gem_job_id, flow_job_id): (i64, i64) = state
+        .db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO products (fingerprint, source, title) VALUES ('fp-prio', 'shopee', 'Produk Prioritas')",
+                [],
+            )?;
+            let pid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status) VALUES (?1, 'DRAFTED')",
+                [pid],
+            )?;
+            let item1 = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status) VALUES (?1, 'RENDERING')",
+                [pid],
+            )?;
+            let item2 = conn.last_insert_rowid();
+            // Insert older gemini_prompt first, then newer flow_render
+            conn.execute(
+                "INSERT INTO worker_jobs (content_item_id, job_type, status, created_at) VALUES (?1, 'gemini_prompt', 'PENDING', '2026-12-25 01:00:00')",
+                [item1],
+            )?;
+            let j_gem = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO worker_jobs (content_item_id, job_type, status, created_at) VALUES (?1, 'flow_render', 'PENDING', '2026-12-25 02:00:00')",
+                [item2],
+            )?;
+            let j_flow = conn.last_insert_rowid();
+            Ok((j_gem, j_flow))
+        })
+        .await
+        .unwrap();
+
+    let (st1, c1) = send_json(
+        &app,
+        Method::POST,
+        "/api/worker/claim",
+        Some(WORKER_TOKEN),
+        Some(json!({ "worker_id": "default" })),
+    )
+    .await;
+    assert_eq!(st1, StatusCode::OK);
+    assert_eq!(c1["job"]["id"], flow_job_id);
+    assert_eq!(c1["job"]["job_type"], "flow_render");
+
+    let (st2, c2) = send_json(
+        &app,
+        Method::POST,
+        "/api/worker/claim",
+        Some(WORKER_TOKEN),
+        Some(json!({ "worker_id": "default" })),
+    )
+    .await;
+    assert_eq!(st2, StatusCode::OK);
+    assert_eq!(c2["job"]["id"], gem_job_id);
+    assert_eq!(c2["job"]["job_type"], "gemini_prompt");
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}

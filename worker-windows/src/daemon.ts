@@ -57,6 +57,7 @@ async function runDaemon(): Promise<void> {
     currentJobId: number | null;
     lastErrorCode: string | null;
     lastErrorMsg: string | null;
+    batchTotal: number;
     batchRemaining: number;
     stopGraceful: boolean;
     stopNow: boolean;
@@ -66,6 +67,7 @@ async function runDaemon(): Promise<void> {
     currentJobId: null,
     lastErrorCode: null,
     lastErrorMsg: null,
+    batchTotal: 0,
     batchRemaining: 0,
     stopGraceful: false,
     stopNow: false,
@@ -105,7 +107,8 @@ async function runDaemon(): Promise<void> {
         state.stopNow = false;
         state.lastErrorCode = null;
         state.lastErrorMsg = null;
-        state.batchRemaining = Math.min(10, Math.max(1, maxJobsPerRun || 3));
+        state.batchTotal = Math.min(30, Math.max(1, maxJobsPerRun || 6));
+        state.batchRemaining = state.batchTotal;
         state.status = 'STARTING';
         break;
       case 'RESUME':
@@ -116,7 +119,8 @@ async function runDaemon(): Promise<void> {
           state.stopGraceful = false;
           state.stopNow = false;
           if (state.batchRemaining <= 0) {
-            state.batchRemaining = Math.min(10, Math.max(1, maxJobsPerRun || 3));
+            state.batchTotal = Math.min(30, Math.max(1, maxJobsPerRun || 6));
+            state.batchRemaining = state.batchTotal;
           }
           state.status = 'RUNNING';
         }
@@ -153,7 +157,15 @@ async function runDaemon(): Promise<void> {
 
     if (state.status === 'STARTING' || state.status === 'RUNNING') {
       if (state.stopNow || state.batchRemaining <= 0) {
+        if (state.stopNow) {
+          console.log('[worker] Dihentikan oleh perintah STOP_NOW. Kembali ke IDLE_STANDBY.');
+        } else if (state.batchTotal > 0) {
+          console.log(
+            `[worker] Batas batch (${state.batchTotal}/${state.batchTotal} job) tercapai — kembali ke IDLE_STANDBY. Klik "Jalankan Worker Browser" lagi bila masih ada antrean.`,
+          );
+        }
         state.status = 'IDLE_STANDBY';
+        state.batchTotal = 0;
         state.batchRemaining = 0;
         state.stopGraceful = false;
         state.stopNow = false;
@@ -229,8 +241,12 @@ async function runDaemon(): Promise<void> {
         }
 
         const result = await api.completeJob(completionPayload);
-        console.log(`[worker] Job #${job.id} selesai:`, JSON.stringify(result));
         state.batchRemaining = Math.max(0, state.batchRemaining - 1);
+        const doneInBatch = Math.max(1, state.batchTotal - state.batchRemaining);
+        console.log(
+          `[worker] Job #${job.id} selesai (${doneInBatch}/${state.batchTotal}):`,
+          JSON.stringify(result),
+        );
       } catch (err) {
         if (err instanceof AuthRequiredError) {
           // CRITICAL: Do NOT close browser window so user can complete login/2FA/CAPTCHA.

@@ -55,7 +55,7 @@ export function OverviewBar({
     }
   }, [worker?.max_jobs_per_run, editingMaxJobs]);
 
-  const maxJobs = Math.min(10, Math.max(1, Number.parseInt(maxJobsText, 10) || 2));
+  const maxJobs = Math.min(30, Math.max(1, Number.parseInt(maxJobsText, 10) || 6));
 
   const status = (worker?.status ?? 'OFFLINE').toUpperCase();
   const q = worker?.queues ?? {
@@ -82,10 +82,11 @@ export function OverviewBar({
     items.find((i) => i.status.toUpperCase() === 'DRAFTED') ??
     null;
 
+  const neededJobs = Math.min(30, q.drafted * 2 + q.rendering);
   const activeStage = !activeItem
     ? 'Menunggu/memeriksa antrean job di STB...'
     : activeItem.status.toUpperCase() === 'DRAFTED'
-      ? `Tahap 2/3 — Gemini Helium PRO sedang membaca foto & menulis 2 scene (${activeItem.product_title})`
+      ? `Tahap 2/3 — Gemini Helium PRO sedang membaca foto & menulis skrip 1 klip natural (${activeItem.product_title})`
       : `Tahap 3/3 — Google Flow merender video bisu natural 10–15s (${activeItem.product_title})`;
 
   const activeStageIdx = !activeItem
@@ -178,6 +179,23 @@ export function OverviewBar({
             </p>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
               <span>Heartbeat terakhir: {formatShortTime(worker?.last_seen_at)}</span>
+              {neededJobs > 0 && (
+                <span className="inline-flex items-center gap-1.5 text-slate-600">
+                  <span>
+                    Antrean aktif butuh <strong>~{neededJobs} job</strong> (1 video = 2 job:
+                    Gemini + Flow)
+                  </span>
+                  {neededJobs > maxJobs && (
+                    <button
+                      type="button"
+                      onClick={() => setMaxJobsText(String(neededJobs))}
+                      className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900 hover:bg-amber-200"
+                    >
+                      Set {neededJobs}
+                    </button>
+                  )}
+                </span>
+              )}
               {worker?.current_job_id != null && (
                 <span className="font-semibold text-sky-700">
                   Job aktif: #{worker.current_job_id}

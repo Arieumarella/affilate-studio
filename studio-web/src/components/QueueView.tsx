@@ -73,7 +73,7 @@ export function QueueView({
         <strong className="text-slate-900">Fungsi Distribusi:</strong> arsip seluruh video per
         tahap. Di tab <strong>Approved</strong>, unduh video lalu salin caption, hashtag, dan
         link affiliate untuk upload aman dari HP. Di tab <strong>Render Failed</strong>, kamu
-        bisa kirim ulang produk dari ekstensi Shopee Collector v0.3.
+        bisa kirim ulang produk dari ekstensi Shopee Collector v0.3.2.
       </Card>
       <div className="flex flex-wrap gap-1.5">
         {QUEUE_TABS.map((tab) => {

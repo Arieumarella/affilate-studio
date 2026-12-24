@@ -404,11 +404,14 @@ export default function App() {
                       >
                         <div className="min-w-0 flex-1">
                           <div className="truncate font-semibold text-slate-900">
+                            <span className="mr-1.5 font-mono text-[11px] font-medium text-slate-400">
+                              #{it.id}
+                            </span>
                             {it.product_title}
                           </div>
                           <div className="text-[11px] text-slate-500">
                             {it.status.toUpperCase() === 'DRAFTED'
-                              ? 'Antre skrip Gemini Helium PRO (2 scene natural bisu 10–15s)'
+                              ? 'Antre skrip Gemini Helium PRO (1 klip natural bisu 10–15s)'
                               : 'Antre / render video Google Flow (10–15s bisu tanpa hook)'}
                           </div>
                         </div>
@@ -560,7 +563,7 @@ export default function App() {
               const res = await enqueueCandidates(token, selected);
               if (res.created_jobs.length > 0 && res.skipped.length === 0) {
                 notify(
-                  `${res.created_jobs.length} video masuk antrean! Buka Overview lalu klik "Jalankan Worker Browser" (Max job = ${Math.min(10, res.created_jobs.length * 2)}).`,
+                  `${res.created_jobs.length} video masuk antrean! Buka Overview lalu klik "Jalankan Worker Browser" (Max job = ${Math.min(30, res.created_jobs.length * 2)}).`,
                 );
               } else if (res.created_jobs.length > 0) {
                 notify(

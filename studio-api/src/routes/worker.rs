@@ -273,7 +273,7 @@ pub async fn worker_control(
     }
 
     let worker_id = req.worker_id.unwrap_or_else(|| "default".to_string());
-    let max_jobs = req.max_jobs_per_run.map(|n| n.clamp(1, 10));
+    let max_jobs = req.max_jobs_per_run.map(|n| n.clamp(1, 30));
 
     let result = state
         .db
@@ -393,12 +393,22 @@ pub async fn worker_claim(
         .with_immediate_tx(move |tx| {
             ensure_worker_row(tx, &worker_id)?;
 
+            // Prioritize finishing in-flight videos (flow_render -> gemini_prompt -> research)
+            // so complete videos reach Meja QC instead of leaving items stuck in RENDERING.
             let job_opt: Option<(i64, Option<i64>, Option<i64>, String, Option<String>, i64)> = tx
                 .query_row(
                     "SELECT id, content_item_id, keyword_id, job_type, payload_json, attempts
                      FROM worker_jobs
                      WHERE status = 'PENDING'
-                     ORDER BY created_at ASC, id ASC
+                     ORDER BY
+                       CASE job_type
+                         WHEN 'flow_render' THEN 1
+                         WHEN 'gemini_prompt' THEN 2
+                         WHEN 'research' THEN 3
+                         ELSE 4
+                       END ASC,
+                       created_at ASC,
+                       id ASC
                      LIMIT 1",
                     [],
                     |r| {

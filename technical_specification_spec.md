@@ -220,7 +220,7 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - `GET/PUT /api/settings/auto-pick` — Admin.
 - `GET /api/worker/status` & `POST /api/worker/control` (`START_BATCH|RESUME|STOP_GRACEFUL|STOP_NOW`) — Admin.
 - `POST /api/worker/heartbeat` — Worker, lapor status & terima/hapus `desired_action` atomik.
-- `POST /api/worker/claim` — Worker, ambil 1 job `PENDING` atomik (`BEGIN IMMEDIATE`).
+- `POST /api/worker/claim` — Worker, ambil 1 job `PENDING` atomik (`BEGIN IMMEDIATE`) dengan urutan prioritas **`flow_render` → `gemini_prompt` → `research`** agar video dalam proses selesai utuh ke Meja QC terlebih dahulu.
 - `POST /api/worker/candidates` — Worker, setor kandidat + `listing_snapshots` untuk dihitung skor oleh Rust.
 - `POST /api/worker/shopee-import` — Worker (`WORKER_TOKEN`), Auto-Sync dari `shopee-collector` v0.3.2: auto-upsert `research_keywords`, skor kandidat, simpan seluruh kandidat lolos filter (dengan URL CDN Shopee ter-allowlist) ke **`candidate_pool`** dan kembalikan `status: "POOL_UPDATED"` tanpa auto-queue job (`auto_queue: false` default). Bila `auto_queue: true`, unduh hingga 3 foto asli (anti-SSRF, validasi magic bytes JPEG/PNG/WebP, maks 5 MB) & antrekan `gemini_prompt`.
 - `GET /api/worker/items/{id}/context` — Worker, ambil metadata item + daftar scene (`prompt_en`, `mode`, `flow_project_url`, `selected_image`).
@@ -228,6 +228,6 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - `POST /api/worker/complete` — Worker (`DefaultBodyLimit` **`50 MB`**), unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.
 
 ## 8. Target Build & Deployment
-- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.68 MB`, SHA256 `1560a106e5aae27f5c35e6a39d574b878188b8dfdd258ce6332e3ba63f28b91f`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
+- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.68 MB`, SHA256 `d2fe468b01a06f45aa10be02a6c243937dd72ba692aaa80b74756a6ee3fb3c5e`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
 - **Laptop Istri (ZIP):** `powershell -ExecutionPolicy Bypass -File deploy\pack-worker-zip.ps1` → `dist-packages\affiliate-worker-windows.zip` (berisi `package.json`, `package-lock.json`, `dist/`, `scripts/` tanpa `.pyc`, `config/` tanpa `worker.env`/`.env`/`gemini_cookies.json`, `start-worker.bat`, `login-gemini.bat`, `login-gflow.bat`, `login-sekali.bat`). Di laptop istri: `npm ci --omit=dev` + `uv tool install gflow-cli` + `login-gflow.bat` sekali + `login-gemini.bat` sekali + `start-worker.bat` harian.
 - **GitHub:** `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, tag `v0.1.0`, `v0.1.1`, `v0.2.0`).

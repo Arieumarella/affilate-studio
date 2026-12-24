@@ -62,7 +62,7 @@ export function TutorialView({
       doWhat:
         'Cukup tunggu & jangan tutup jendela start-worker.bat. (Jika muncul PAUSED_AUTH, login ulang Gemini / Flow lalu klik "Sudah Beres, Lanjutkan".)',
       whatHappens:
-        'Gemini Helium PRO membaca 3 foto asli produk dan menulis 2 scene natural ala Indonesia (tanpa hook, tanpa suara/musik, anti-poster). Lalu Google Flow merender video 10–15 detik bisu murni.',
+        'Gemini Helium PRO membaca hingga 3 foto asli produk dan menulis skrip 1 klip utuh natural ala Indonesia (tanpa hook, tanpa suara/musik, anti-poster). Lalu Google Flow merender video 10–15 detik bisu murni.',
       successSign: 'Terminal menampilkan Job selesai dengan item_status: "PENDING_QC".',
       cta: 'Pantau di Overview',
       onClick: () => onJumpToTab('overview'),
