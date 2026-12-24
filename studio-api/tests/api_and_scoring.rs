@@ -1626,3 +1626,66 @@ async fn test_worker_claim_prioritizes_flow_render_over_gemini_prompt() {
 
     let _ = std::fs::remove_dir_all(&media_dir);
 }
+
+#[tokio::test]
+async fn test_retry_action_requeues_failed_item_smartly() {
+    let media_dir = temp_media_dir("retry_item");
+    let state = test_state(media_dir.clone());
+    let app = build_router(state.clone());
+
+    let (item_no_prompt, item_with_prompt): (i64, i64) = state
+        .db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO products (fingerprint, source, title) VALUES ('fp-rt', 'shopee', 'Produk Retry')",
+                [],
+            )?;
+            let pid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status, reject_reason) VALUES (?1, 'RENDER_FAILED', 'curl 55')",
+                [pid],
+            )?;
+            let i1 = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status, reject_reason) VALUES (?1, 'RENDER_FAILED', 'timeout')",
+                [pid],
+            )?;
+            let i2 = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_scenes (content_item_id, scene_no, mode, prompt_en, status)
+                 VALUES (?1, 1, 'generate', 'Vertical 9:16 Indonesian home scene', 'FAILED')",
+                [i2],
+            )?;
+            Ok((i1, i2))
+        })
+        .await
+        .unwrap();
+
+    // Item without Gemini prompt -> DRAFTED + gemini_prompt
+    let (st1, r1) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/items/{item_no_prompt}/action"),
+        Some(ADMIN_TOKEN),
+        Some(json!({ "action": "retry" })),
+    )
+    .await;
+    assert_eq!(st1, StatusCode::OK);
+    assert_eq!(r1["status"], "DRAFTED");
+    assert_eq!(r1["job_type"], "gemini_prompt");
+
+    // Item with Gemini prompt already saved -> RENDERING + flow_render (skips Gemini!)
+    let (st2, r2) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/items/{item_with_prompt}/action"),
+        Some(ADMIN_TOKEN),
+        Some(json!({ "action": "retry" })),
+    )
+    .await;
+    assert_eq!(st2, StatusCode::OK);
+    assert_eq!(r2["status"], "RENDERING");
+    assert_eq!(r2["job_type"], "flow_render");
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}

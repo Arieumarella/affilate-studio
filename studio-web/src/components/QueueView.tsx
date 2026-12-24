@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, Check, Download, ExternalLink } from 'lucide-react';
+import { Copy, Check, Download, ExternalLink, RotateCcw } from 'lucide-react';
 import type { ContentItem } from '../types';
 import { fetchMediaBlob } from '../api';
 import {
@@ -26,15 +26,20 @@ export function QueueView({
   activeStatus,
   onChangeStatus,
   onNotify,
+  onRetryItem,
+  onCancelItem,
 }: {
   token: string;
   items: ContentItem[];
   activeStatus: string;
   onChangeStatus: (st: string) => void;
   onNotify: (msg: string) => void;
+  onRetryItem?: (itemId: number) => Promise<void>;
+  onCancelItem?: (itemId: number) => Promise<void>;
 }) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<number | null>(null);
+  const [busyItemId, setBusyItemId] = useState<number | null>(null);
 
   const filtered = items.filter((i) => i.status.toUpperCase() === activeStatus);
 
@@ -72,8 +77,9 @@ export function QueueView({
       <Card className="bg-slate-50 px-4 py-3 text-xs text-slate-600">
         <strong className="text-slate-900">Fungsi Distribusi:</strong> arsip seluruh video per
         tahap. Di tab <strong>Approved</strong>, unduh video lalu salin caption, hashtag, dan
-        link affiliate untuk upload aman dari HP. Di tab <strong>Render Failed</strong>, kamu
-        bisa kirim ulang produk dari ekstensi Shopee Collector v0.3.2.
+        link affiliate untuk upload aman dari HP. Di tab <strong>Render Failed</strong>, klik{' '}
+        <strong>Coba Ulang</strong> untuk langsung mengantrekan kembali item yang gagal (bila
+        skrip Gemini sudah ada, langsung lanjut ke Google Flow).
       </Card>
       <div className="flex flex-wrap gap-1.5">
         {QUEUE_TABS.map((tab) => {
@@ -162,6 +168,50 @@ export function QueueView({
                         <Download className="h-3.5 w-3.5" />
                       )}
                       {downloadingId === item.id ? 'Mengunduh...' : 'Unduh Preview'}
+                    </button>
+                  )}
+
+                  {item.status === 'RENDER_FAILED' && onRetryItem && (
+                    <button
+                      type="button"
+                      disabled={busyItemId === item.id}
+                      onClick={async () => {
+                        setBusyItemId(item.id);
+                        try {
+                          await onRetryItem(item.id);
+                        } finally {
+                          setBusyItemId(null);
+                        }
+                      }}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      {busyItemId === item.id ? (
+                        <Spinner className="h-3.5 w-3.5" />
+                      ) : (
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      )}
+                      {busyItemId === item.id ? 'Mengirim...' : 'Coba Ulang'}
+                    </button>
+                  )}
+
+                  {item.status === 'RENDERING' && onCancelItem && (
+                    <button
+                      type="button"
+                      disabled={busyItemId === item.id}
+                      onClick={async () => {
+                        setBusyItemId(item.id);
+                        try {
+                          await onCancelItem(item.id);
+                        } finally {
+                          setBusyItemId(null);
+                        }
+                      }}
+                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                    >
+                      {busyItemId === item.id ? (
+                        <Spinner className="h-3.5 w-3.5" />
+                      ) : null}
+                      Batalkan
                     </button>
                   )}
                 </div>

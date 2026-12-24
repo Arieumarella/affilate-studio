@@ -192,6 +192,17 @@ export async function defaultGeminiBridgeRunner(params: {
   }
 }
 
+const TRANSIENT_NET_ERROR_RE =
+  /curl:\s*\((?:6|7|18|28|35|52|55|56)\)|ConnectionError|Connection was reset|Connection reset|Recv failure|SSLError|SSL_ERROR|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|timed out|Temporary failure|Network is unreachable/i;
+
+export function isTransientNetworkError(detail: string): boolean {
+  return TRANSIENT_NET_ERROR_RE.test(detail);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export class GeminiWebApiAdapter {
   private readonly runner: GeminiBridgeRunner;
 
@@ -256,6 +267,9 @@ export class GeminiWebApiAdapter {
 
     const promptFile = path.join(workDir, `gemini_prompt_${job.id}.txt`);
     const maxAttempts = 2;
+    const maxNetRetries = 3;
+    const netBackoffsMs = [5000, 12000, 25000];
+    let netRetriesUsed = 0;
     let lastError: Error | null = null;
     let activePrompt = basePrompt;
 
@@ -281,6 +295,23 @@ export class GeminiWebApiAdapter {
         const detail = String(
           envelope?.error || stderrTail || stdoutTail || `exit ${res.exitCode}`,
         );
+        if (
+          isTransientNetworkError(detail) &&
+          netRetriesUsed < maxNetRetries &&
+          !ctx.shouldStopNow()
+        ) {
+          const delayMs = netBackoffsMs[netRetriesUsed] ?? 15000;
+          netRetriesUsed += 1;
+          console.warn(
+            `[gemini] Gangguan jaringan (${detail.slice(0, 120)}). Coba ulang otomatis ${netRetriesUsed}/${maxNetRetries} dalam ${Math.round(delayMs / 1000)}s...`,
+          );
+          await sleep(delayMs);
+          if (ctx.shouldStopNow()) {
+            throw new Error('Dibatalkan oleh STOP_NOW saat menunggu retry jaringan Gemini.');
+          }
+          attempt -= 1;
+          continue;
+        }
         throw new Error(`gemini_webapi gagal (exit ${res.exitCode}): ${detail}`);
       }
 

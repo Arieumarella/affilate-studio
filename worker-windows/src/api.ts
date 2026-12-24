@@ -138,13 +138,68 @@ export class StudioApiClient {
     };
   }
 
-  private async postJson<T>(endpoint: string, body: unknown): Promise<T> {
+  private isRetryableStatus(status: number): boolean {
+    return status === 429 || status === 502 || status === 503 || status === 504;
+  }
+
+  private isRetryableNetworkErr(err: unknown): boolean {
+    const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err);
+    return /fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNREFUSED|UND_ERR|network|socket hang up/i.test(
+      msg,
+    );
+  }
+
+  private async fetchWithRetry(
+    url: string,
+    init: RequestInit,
+    retries: number,
+    label: string,
+  ): Promise<Response> {
+    const backoffs = [2000, 4000, 8000, 15000, 20000];
+    let lastErr: unknown;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const resp = await fetch(url, init);
+        if (resp.ok || !this.isRetryableStatus(resp.status) || attempt === retries) {
+          return resp;
+        }
+        const delayMs = backoffs[Math.min(attempt, backoffs.length - 1)];
+        console.warn(
+          `[api] ${label} HTTP ${resp.status}. Coba ulang ${attempt + 1}/${retries} dalam ${Math.round(delayMs / 1000)}s...`,
+        );
+        await new Promise((r) => setTimeout(r, delayMs));
+      } catch (err) {
+        lastErr = err;
+        if (!this.isRetryableNetworkErr(err) || attempt === retries) {
+          throw err;
+        }
+        const delayMs = backoffs[Math.min(attempt, backoffs.length - 1)];
+        const detail = err instanceof Error ? err.message : String(err);
+        console.warn(
+          `[api] ${label} gangguan jaringan (${detail}). Coba ulang ${attempt + 1}/${retries} dalam ${Math.round(delayMs / 1000)}s...`,
+        );
+        await new Promise((r) => setTimeout(r, delayMs));
+      }
+    }
+    throw lastErr ?? new Error(`${label} gagal setelah ${retries} percobaan ulang.`);
+  }
+
+  private async postJson<T>(
+    endpoint: string,
+    body: unknown,
+    retries = 0,
+  ): Promise<T> {
     const url = `${this.cfg.studioApiUrl}${endpoint}`;
-    const resp = await fetch(url, {
-      method: 'POST',
-      headers: this.headers(),
-      body: JSON.stringify(body),
-    });
+    const resp = await this.fetchWithRetry(
+      url,
+      {
+        method: 'POST',
+        headers: this.headers(),
+        body: JSON.stringify(body),
+      },
+      retries,
+      `POST ${endpoint}`,
+    );
     if (!resp.ok) {
       const text = await resp.text().catch(() => '');
       throw new Error(`POST ${endpoint} gagal (HTTP ${resp.status}): ${text}`);
@@ -154,10 +209,15 @@ export class StudioApiClient {
 
   async getItemContext(itemId: number): Promise<ItemContextResponse> {
     const url = `${this.cfg.studioApiUrl}/api/worker/items/${itemId}/context`;
-    const resp = await fetch(url, {
-      method: 'GET',
-      headers: this.authHeaders(),
-    });
+    const resp = await this.fetchWithRetry(
+      url,
+      {
+        method: 'GET',
+        headers: this.authHeaders(),
+      },
+      3,
+      `GET item context #${itemId}`,
+    );
     if (!resp.ok) {
       const text = await resp.text().catch(() => '');
       throw new Error(`GET item context #${itemId} gagal (HTTP ${resp.status}): ${text}`);
@@ -197,10 +257,15 @@ export class StudioApiClient {
     if (opts?.imageId) params.set('image_id', String(opts.imageId));
     else if (opts?.slide) params.set('slide', String(opts.slide));
     const url = `${this.cfg.studioApiUrl}/api/worker/media/${itemId}?${params.toString()}`;
-    const resp = await fetch(url, {
-      method: 'GET',
-      headers: this.authHeaders(),
-    });
+    const resp = await this.fetchWithRetry(
+      url,
+      {
+        method: 'GET',
+        headers: this.authHeaders(),
+      },
+      3,
+      `GET ref media #${itemId}`,
+    );
     if (!resp.ok) {
       const text = await resp.text().catch(() => '');
       throw new Error(
@@ -273,9 +338,13 @@ export class StudioApiClient {
   }
 
   async claimJob(): Promise<ClaimedJob | null> {
-    const res = await this.postJson<{ job: ClaimedJob | null }>('/api/worker/claim', {
-      worker_id: this.cfg.workerId,
-    });
+    const res = await this.postJson<{ job: ClaimedJob | null }>(
+      '/api/worker/claim',
+      {
+        worker_id: this.cfg.workerId,
+      },
+      2,
+    );
     return res.job ?? null;
   }
 
@@ -283,17 +352,27 @@ export class StudioApiClient {
     keywordId: number,
     candidates: RawCandidatePayload[],
   ): Promise<SubmitCandidatesResponse> {
-    return this.postJson<SubmitCandidatesResponse>('/api/worker/candidates', {
-      keyword_id: keywordId,
-      worker_id: this.cfg.workerId,
-      candidates,
-    });
+    return this.postJson<SubmitCandidatesResponse>(
+      '/api/worker/candidates',
+      {
+        keyword_id: keywordId,
+        worker_id: this.cfg.workerId,
+        candidates,
+      },
+      3,
+    );
   }
 
   completeJob(payload: Record<string, unknown>): Promise<Record<string, unknown>> {
-    return this.postJson<Record<string, unknown>>('/api/worker/complete', {
-      worker_id: this.cfg.workerId,
-      ...payload,
-    });
+    // Critical: retry transient Wi-Fi/Cloudflare drops so finished Flow renders aren't lost
+    // and failed jobs don't get stuck LOCKED in STB SQLite.
+    return this.postJson<Record<string, unknown>>(
+      '/api/worker/complete',
+      {
+        worker_id: this.cfg.workerId,
+        ...payload,
+      },
+      5,
+    );
   }
 }

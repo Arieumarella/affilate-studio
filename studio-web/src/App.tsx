@@ -212,7 +212,8 @@ export default function App() {
       | { action: 'approve' }
       | { action: 'regen'; from_scene_no: number; review_note: string }
       | { action: 'reject'; reason: string; cooldown_days: number }
-      | { action: 'cancel' },
+      | { action: 'cancel' }
+      | { action: 'retry' },
   ) => {
     try {
       await itemAction(token, itemId, payload);
@@ -222,6 +223,18 @@ export default function App() {
         );
       } else if (payload.action === 'cancel') {
         notify(`Item #${itemId} dibatalkan dari antrean.`);
+      } else if (payload.action === 'retry') {
+        const wStatus = (worker?.status ?? 'OFFLINE').toUpperCase();
+        if (wStatus === 'IDLE_STANDBY' || wStatus === 'OFFLINE') {
+          const maxJobs = Math.min(
+            30,
+            Math.max(2, (worker?.queues.drafted ?? 0) * 2 + (worker?.queues.rendering ?? 0) + 2),
+          );
+          await controlWorker(token, 'START_BATCH', maxJobs).catch(() => undefined);
+          notify(`Item #${itemId} diantrekan ulang & worker langsung dijalankan.`);
+        } else {
+          notify(`Item #${itemId} diantrekan ulang.`);
+        }
       } else {
         notify(`Aksi ${payload.action.toUpperCase()} untuk item #${itemId} berhasil.`);
       }
@@ -625,6 +638,8 @@ export default function App() {
             activeStatus={queueFilter}
             onChangeStatus={setQueueFilter}
             onNotify={(m) => notify(m)}
+            onRetryItem={(itemId) => handleItemAction(itemId, { action: 'retry' })}
+            onCancelItem={(itemId) => handleItemAction(itemId, { action: 'cancel' })}
           />
         )}
 

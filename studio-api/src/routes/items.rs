@@ -186,9 +186,9 @@ pub async fn item_action(
     require_admin(&headers, &state.config)?;
 
     let action = req.action.trim().to_lowercase();
-    if !matches!(action.as_str(), "approve" | "regen" | "reject" | "cancel") {
+    if !matches!(action.as_str(), "approve" | "regen" | "reject" | "cancel" | "retry") {
         return Err(AppError::BadRequest(
-            "action harus salah satu dari: approve, regen, reject, cancel".to_string(),
+            "action harus salah satu dari: approve, regen, reject, cancel, retry".to_string(),
         ));
     }
 
@@ -216,6 +216,12 @@ pub async fn item_action(
                         "Hanya item DRAFTED/RENDERING yang bisa dibatalkan (status saat ini: {status})"
                     )));
                 }
+            } else if action_for_tx == "retry" {
+                if status != "RENDER_FAILED" {
+                    return Err(AppError::Conflict(format!(
+                        "Hanya item RENDER_FAILED yang bisa dicoba ulang (status saat ini: {status})"
+                    )));
+                }
             } else if status != "PENDING_QC" {
                 return Err(AppError::Conflict(format!(
                     "Item {id} tidak dalam status PENDING_QC (status saat ini: {status})"
@@ -241,6 +247,61 @@ pub async fn item_action(
                     )?;
                     log_event(tx, Some(id), "admin", "queue_cancel", json!({ "item_id": id }))?;
                     json!({ "item_id": id, "status": "RENDER_FAILED" })
+                }
+                "retry" => {
+                    tx.execute(
+                        "UPDATE worker_jobs
+                         SET status = 'CANCELLED', error_message = 'Digantikan oleh retry manual'
+                         WHERE content_item_id = ?1 AND status = 'PENDING'",
+                        [id],
+                    )?;
+                    let has_prompt: i64 = tx.query_row(
+                        "SELECT COUNT(1) FROM content_scenes
+                         WHERE content_item_id = ?1 AND prompt_en IS NOT NULL AND TRIM(prompt_en) != ''",
+                        [id],
+                        |r| r.get(0),
+                    )?;
+                    let (new_status, job_type) = if has_prompt > 0 {
+                        tx.execute(
+                            "UPDATE content_scenes SET status = 'PENDING' WHERE content_item_id = ?1",
+                            [id],
+                        )?;
+                        ("RENDERING", "flow_render")
+                    } else {
+                        ("DRAFTED", "gemini_prompt")
+                    };
+                    tx.execute(
+                        "UPDATE content_items
+                         SET status = ?1,
+                             reject_reason = NULL,
+                             retry_count = retry_count + 1,
+                             updated_at = datetime('now')
+                         WHERE id = ?2",
+                        rusqlite::params![new_status, id],
+                    )?;
+                    let payload = serde_json::to_string(&json!({
+                        "content_item_id": id,
+                        "retry": true,
+                    }))?;
+                    tx.execute(
+                        "INSERT INTO worker_jobs (content_item_id, job_type, status, payload_json)
+                         VALUES (?1, ?2, 'PENDING', ?3)",
+                        rusqlite::params![id, job_type, payload],
+                    )?;
+                    let job_id = tx.last_insert_rowid();
+                    log_event(
+                        tx,
+                        Some(id),
+                        "admin",
+                        "queue_retry",
+                        json!({ "item_id": id, "status": new_status, "job_type": job_type, "job_id": job_id }),
+                    )?;
+                    json!({
+                        "item_id": id,
+                        "status": new_status,
+                        "job_type": job_type,
+                        "job_id": job_id,
+                    })
                 }
                 "approve" => {
                     let changed = tx.execute(

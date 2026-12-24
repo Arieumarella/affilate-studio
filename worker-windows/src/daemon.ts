@@ -140,6 +140,7 @@ async function runDaemon(): Promise<void> {
     }
   };
 
+  let hbOfflineStreak = 0;
   while (!state.shuttingDown) {
     try {
       const hb = await api.heartbeat({
@@ -148,9 +149,21 @@ async function runDaemon(): Promise<void> {
         last_error_code: state.lastErrorCode,
         last_error_msg: state.lastErrorMsg,
       });
+      if (hbOfflineStreak > 0) {
+        console.log(
+          `[worker] Koneksi ke STB pulih kembali (setelah ${hbOfflineStreak}x gangguan).`,
+        );
+        hbOfflineStreak = 0;
+      }
       applyAction(hb.desired_action, hb.max_jobs_per_run);
     } catch (err) {
-      console.error('[worker] Heartbeat error:', err instanceof Error ? err.message : err);
+      hbOfflineStreak += 1;
+      if (hbOfflineStreak <= 3 || hbOfflineStreak % 5 === 0) {
+        console.error(
+          `[worker] Heartbeat error (${hbOfflineStreak}x):`,
+          err instanceof Error ? err.message : err,
+        );
+      }
       await sleep(cfg.heartbeatIntervalMs);
       continue;
     }
