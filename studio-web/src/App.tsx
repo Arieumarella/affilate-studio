@@ -16,12 +16,15 @@ import {
   controlWorker,
   createKeyword,
   createPerformance,
+  deleteCandidate,
   deletePerformance,
+  enqueueCandidates,
   getAutoPickSettings,
   getStoredToken,
   getWorkerStatus,
   importPerformanceCsv,
   itemAction,
+  listCandidates,
   listItems,
   listKeywords,
   listPerformance,
@@ -31,6 +34,7 @@ import {
 } from './api';
 import type {
   AutoPickConfig,
+  CandidatePoolItem,
   ContentItem,
   KeywordRow,
   PerformanceListResponse,
@@ -59,6 +63,8 @@ export default function App() {
 
   const [worker, setWorker] = useState<WorkerStatus | null>(null);
   const [keywords, setKeywords] = useState<KeywordRow[]>([]);
+  const [candidates, setCandidates] = useState<CandidatePoolItem[]>([]);
+  const [candidateKeywords, setCandidateKeywords] = useState<string[]>([]);
   const [items, setItems] = useState<ContentItem[]>([]);
   const [performance, setPerformance] = useState<PerformanceListResponse | null>(null);
   const [autoPick, setAutoPick] = useState<AutoPickConfig | null>(null);
@@ -84,15 +90,18 @@ export default function App() {
     if (!token) return;
     if (manual) setRefreshing(true);
     try {
-      const [w, kws, allItems, perf, cfg] = await Promise.all([
+      const [w, kws, candRes, allItems, perf, cfg] = await Promise.all([
         getWorkerStatus(token),
         listKeywords(token),
+        listCandidates(token),
         listItems(token),
         listPerformance(token),
         getAutoPickSettings(token),
       ]);
       setWorker(w);
       setKeywords(kws);
+      setCandidates(candRes.candidates);
+      setCandidateKeywords(candRes.keywords);
       setItems(allItems);
       setPerformance(perf);
       setAutoPick(cfg);
@@ -543,8 +552,26 @@ export default function App() {
         {!initialLoading && tab === 'keywords' && (
           <KeywordsView
             keywords={keywords}
+            candidates={candidates}
+            candidateKeywords={candidateKeywords}
             autoPick={autoPick}
             onAddKeyword={handleAddKeyword}
+            onEnqueueCandidates={async (selected) => {
+              const res = await enqueueCandidates(token, selected);
+              if (res.created_jobs.length > 0) {
+                notify(
+                  `${res.created_jobs.length} video masuk antrean! Buka Overview lalu klik "Jalankan Worker Browser" (Max job = ${Math.min(10, res.created_jobs.length * 2)}).`,
+                );
+              } else {
+                notify('Tidak ada video yang berhasil diantrekan.', 'err');
+              }
+              await refreshAll();
+            }}
+            onDeleteCandidate={async (id) => {
+              await deleteCandidate(token, id);
+              notify('Produk dihapus dari daftar pilih.');
+              await refreshAll();
+            }}
             onOpenSettings={() => setTab('settings')}
           />
         )}

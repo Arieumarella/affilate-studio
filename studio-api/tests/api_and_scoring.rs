@@ -1387,3 +1387,175 @@ async fn test_cancel_action_clears_drafted_item_and_pending_jobs() {
 
     let _ = std::fs::remove_dir_all(&media_dir);
 }
+
+#[tokio::test]
+async fn test_candidate_pool_and_multi_video_enqueue() {
+    let media_dir = temp_media_dir("candidate_pool");
+    let state = test_state(media_dir.clone());
+    let app = build_router(state.clone());
+
+    let import_payload = json!({
+        "keyword": "botol minum estetik",
+        "candidates": [
+            {
+                "platform": "shopee",
+                "shop_name": "Toko Botol Jaya",
+                "title": "Botol Minum Estetik 700ml",
+                "product_url": "https://shopee.co.id/product/777/888",
+                "affiliate_url": "https://shopee.co.id/universal-link/product/777/888",
+                "price": 75000,
+                "commission_snapshot": 9000,
+                "commission_pct": 12.0,
+                "commission_xtra": true,
+                "affiliate_active": true,
+                "rating": 4.9,
+                "review_count": 520,
+                "shop_rating": 4.9,
+                "shop_badge": "mall",
+                "sold_total": 1200,
+                "sold_30d": 350,
+                "rank_position": 1,
+                "stock_ok": true,
+                "image_urls": ["https://down-id.img.susercontent.com/file/id-11134207-botol-1"]
+            },
+            {
+                "platform": "shopee",
+                "shop_name": "Toko Non Eligible",
+                "title": "Botol Komisi Kecil",
+                "product_url": "https://shopee.co.id/product/777/999",
+                "price": 50000,
+                "commission_pct": 4.0,
+                "commission_xtra": false,
+                "affiliate_active": true,
+                "rating": 4.8,
+                "review_count": 200,
+                "sold_total": 500,
+                "stock_ok": true,
+                "image_urls": ["https://down-id.img.susercontent.com/file/id-11134207-botol-2"]
+            }
+        ]
+    });
+
+    // 1. Default auto_queue=false puts eligible product into candidate_pool without auto-queuing jobs
+    let (st_imp, imp_body) = send_json(
+        &app,
+        Method::POST,
+        "/api/worker/shopee-import",
+        Some(WORKER_TOKEN),
+        Some(import_payload),
+    )
+    .await;
+    assert_eq!(st_imp, StatusCode::OK);
+    assert_eq!(imp_body["status"], "POOL_UPDATED");
+    assert_eq!(imp_body["pool_count"], 1);
+    assert_eq!(imp_body["disqualified_count"], 1);
+
+    let job_count_before: i64 = state
+        .db
+        .with_conn(|conn| Ok(conn.query_row("SELECT COUNT(1) FROM worker_jobs", [], |r| r.get(0))?))
+        .await
+        .unwrap();
+    assert_eq!(job_count_before, 0, "no worker_jobs should be auto-queued");
+
+    // 2. Admin auth required on GET /api/candidates
+    let (st_unauth, _) =
+        send_json(&app, Method::GET, "/api/candidates", Some(WORKER_TOKEN), None).await;
+    assert_eq!(st_unauth, StatusCode::UNAUTHORIZED);
+
+    let (st_list, list_body) = send_json(
+        &app,
+        Method::GET,
+        "/api/candidates?keyword=botol%20minum%20estetik",
+        Some(ADMIN_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(st_list, StatusCode::OK);
+    assert_eq!(list_body["total"], 1);
+    assert_eq!(list_body["keywords"][0], "botol minum estetik");
+    let cand_id = list_body["candidates"][0]["id"].as_i64().unwrap();
+    let product_id = list_body["candidates"][0]["product_id"].as_i64().unwrap();
+
+    // 3. Pre-seed product_images so enqueue doesn't touch external CDN during offline test
+    state
+        .db
+        .with_conn(move |conn| {
+            conn.execute(
+                "INSERT INTO product_images (product_id, slide_no, local_path, quality_score, is_selected)
+                 VALUES (?1, 1, 'product_images/botol.jpg', 9.0, 1)",
+                [product_id],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    // 4. Bulk enqueue 3 videos with custom scenario hints
+    let (st_enq, enq_body) = send_json(
+        &app,
+        Method::POST,
+        "/api/candidates/enqueue",
+        Some(ADMIN_TOKEN),
+        Some(json!({
+            "items": [
+                {
+                    "candidate_id": cand_id,
+                    "video_count": 3,
+                    "scenario_hints": [
+                        "Di dapur rumah pagi hari",
+                        "Di meja kerja kantor",
+                        ""
+                    ]
+                }
+            ]
+        })),
+    )
+    .await;
+    assert_eq!(st_enq, StatusCode::CREATED);
+    assert_eq!(enq_body["created_items"].as_array().unwrap().len(), 3);
+    assert_eq!(enq_body["created_jobs"].as_array().unwrap().len(), 3);
+    assert_eq!(enq_body["skipped"].as_array().unwrap().len(), 0);
+
+    let payloads: Vec<String> = state
+        .db
+        .with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT payload_json FROM worker_jobs WHERE job_type = 'gemini_prompt' ORDER BY id ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| r.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(rows)
+        })
+        .await
+        .unwrap();
+    assert_eq!(payloads.len(), 3);
+    let p1: Value = serde_json::from_str(&payloads[0]).unwrap();
+    let p2: Value = serde_json::from_str(&payloads[1]).unwrap();
+    let p3: Value = serde_json::from_str(&payloads[2]).unwrap();
+    assert_eq!(p1["variant_index"], 1);
+    assert_eq!(p1["variant_total"], 3);
+    assert_eq!(p1["scenario_hint"], "Di dapur rumah pagi hari");
+    assert_eq!(p2["variant_index"], 2);
+    assert_eq!(p2["scenario_hint"], "Di meja kerja kantor");
+    assert_eq!(p3["variant_index"], 3);
+    assert!(p3["scenario_hint"].is_null());
+
+    // 5. Delete candidate
+    let (st_del, del_body) = send_json(
+        &app,
+        Method::DELETE,
+        &format!("/api/candidates/{cand_id}"),
+        Some(ADMIN_TOKEN),
+        None,
+    )
+    .await;
+    assert_eq!(st_del, StatusCode::OK);
+    assert_eq!(del_body["deleted"], true);
+
+    let (_, list_after) =
+        send_json(&app, Method::GET, "/api/candidates", Some(ADMIN_TOKEN), None).await;
+    assert_eq!(list_after["total"], 0);
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}

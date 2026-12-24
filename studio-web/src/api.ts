@@ -2,6 +2,7 @@ import type {
   AutoPickConfig,
   ContentItem,
   KeywordRow,
+  ListCandidatesResponse,
   PerformanceListResponse,
   PerformanceLog,
   PerformancePlatform,
@@ -99,6 +100,43 @@ export function controlWorker(
       action,
       max_jobs_per_run: maxJobsPerRun,
     }),
+  });
+}
+
+export function listCandidates(
+  token: string,
+  keyword?: string,
+  limit = 100,
+): Promise<ListCandidatesResponse> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (keyword && keyword !== '__ALL__') params.set('keyword', keyword);
+  return apiFetch<ListCandidatesResponse>(`/api/candidates?${params.toString()}`, token);
+}
+
+export function enqueueCandidates(
+  token: string,
+  items: Array<{
+    candidate_id: number;
+    video_count: number;
+    scenario_hints: string[];
+  }>,
+): Promise<{
+  created_items: number[];
+  created_jobs: number[];
+  skipped: Array<{ candidate_id: number; title?: string; reason: string }>;
+}> {
+  return apiFetch('/api/candidates/enqueue', token, {
+    method: 'POST',
+    body: JSON.stringify({ items }),
+  });
+}
+
+export function deleteCandidate(
+  token: string,
+  id: number,
+): Promise<{ deleted: boolean; id: number }> {
+  return apiFetch(`/api/candidates/${id}`, token, {
+    method: 'DELETE',
   });
 }
 

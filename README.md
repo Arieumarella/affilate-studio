@@ -6,18 +6,18 @@ Internal single-user web app to automate short vertical (9:16) affiliate video w
 
 | Milestone | Scope | Status |
 | :--- | :--- | :--- |
-| **1** | `studio-api/` (Rust Axum + SQLite WAL + `scoring.rs` + `50 MB` upload + `POST /api/worker/shopee-import` CDN auto-download) | **Done** (`14/14` `cargo test` passed) |
-| **2** | `studio-web/` (React 18 + Vite 6 + Tailwind v4 + tab **Performa** & **Panduan**, panel spinner/progres live, embedded via `rust-embed`) | **Done** (`vite build` + embedded UI test passed) |
+| **1** | `studio-api/` (Rust Axum + SQLite WAL + `scoring.rs` + `50 MB` upload + `candidate_pool` / pilih manual + multi-video + `POST /api/worker/shopee-import`) | **Done** (`20/20` `cargo test` passed) |
+| **2** | `studio-web/` (React 18 + Vite 6 + Tailwind v4 + **Pilih Produk Lolos Filter** di tab **Riset** + tab **Performa** & **Panduan**, panel spinner/progres live, embedded via `rust-embed`) | **Done** (`vite build` + embedded UI test passed) |
 | **3** | `worker-windows/` (`daemon.ts`, `media.ts`, `mock.ts`, `lock.ts`, `browser.ts` mode `cdp`, `.bat` launchers, `capture.ts` dev tool) | **Done** (E2E smoke test + FFmpeg verified) |
-| **4a** | **Shopee Affiliate ID** (`shopee-collector/` MV3 v0.3.1 — Auto-Sync background, filter wajib **komisi ≥ 10% + KOMISI XTRA + terjual ≥ 100**, dedup `item_id`, 6 foto CDN) | **Done & verified** on 97 real items (0 CAPTCHA) |
+| **4a** | **Shopee Affiliate ID** (`shopee-collector/` MV3 v0.3.2 — Auto-Sync ke `candidate_pool`, filter wajib **komisi ≥ 10% + KOMISI XTRA + terjual ≥ 100**, dedup `item_id`, user pilih manual + `1–5` video/produk) | **Done & verified** on 97 real items (0 CAPTCHA) |
 | **4b** | `tiktok_affiliate.ts` (TikTok Shop Affiliate ID research adapter) | **Pending** (waiting capture / F12 selectors) |
 | **5a** | **Google Flow render** via **`gflow-cli`** (`google_flow.ts`, default **`omni-1.2-flash` `r2v` 1 klip 12s** multi-foto tanpa `extend` + fallback `i2v` + **video bisu murni `-an`**) | **Done & verified** (`r2v` multi-ref + fallback `i2v` + `-an`) |
-| **5b** | **Gemini Web Pro** via **`gemini-webapi` 2.1.1** (`gemini_web.ts`, `gemini_bridge.py`, `login-gemini.bat`, `WORKER_MODE=pro`, **natural UGC Indonesia 1-scene 10–15s, tanpa hook/suara/AI-glossy/poster**, `gemini-helium`) | **Done & verified PRO** (`tier=PRO`, `AVAILABLE`, `5/5` adapter + `6/6` bridge + `4/4` r2v tests) |
-| **5c** | **Memori Performa Closed-Loop** (`performance_logs` SQLite, tab **Performa** manual/CSV + `GET /api/worker/performance-summary` → umpan balik Gemini/Hermes) | **Done** (`19/19` `cargo test` passed, siap dipakai) |
-| **6** | Packaging (`deploy/build-stb-arm64.ps1` → `release/stb/` via `git pull`, `deploy/pack-worker-zip.ps1`, `systemd`) | **Done** (binary ARM64 terbaru di `release/stb/`, Worker ZIP bersih) |
+| **5b** | **Gemini Web Pro** via **`gemini-webapi` 2.1.1** (`gemini_web.ts`, `gemini_bridge.py`, `login-gemini.bat`, `WORKER_MODE=pro`, **natural UGC Indonesia 1-scene 10–15s, variasi skenario per `variant_index`/`scenario_hint`, tanpa hook/suara/AI-glossy/poster**, `gemini-helium`) | **Done & verified PRO** (`tier=PRO`, `AVAILABLE`, `6/6` adapter + `6/6` bridge + `4/4` r2v tests) |
+| **5c** | **Memori Performa Closed-Loop** (`performance_logs` SQLite, tab **Performa** manual/CSV + `GET /api/worker/performance-summary` → umpan balik Gemini/Hermes) | **Done** (`20/20` `cargo test` passed, siap dipakai) |
+| **6** | Packaging (`deploy/build-stb-arm64.ps1` → `release/stb/` `7.63 MB` via `git pull`, `deploy/pack-worker-zip.ps1`, `systemd`) | **Done** (binary ARM64 terbaru di `release/stb/`, Worker ZIP bersih) |
 
 ## Architecture (3 Devices)
-- **STB #1 (ARM64):** Single static Rust binary `studio-api` (`7.24 MB` at `v0.2.0` in `release/stb/`, Axum + SQLite WAL + embedded UI) bound to loopback (`127.0.0.1:<PORT>`, deployed on `8788`, template default `8787`) behind Cloudflare Tunnel (`cloudflared`). Update via `git pull` (no manual GitHub Release upload).
+- **STB #1 (ARM64):** Single static Rust binary `studio-api` (`7.63 MB`, SHA256 `e7a455ad...` in `release/stb/`, Axum + SQLite WAL + embedded UI) bound to loopback (`127.0.0.1:<PORT>`, deployed on `8788`, template default `8787`) behind Cloudflare Tunnel (`cloudflared`). Update via `git pull` (no manual GitHub Release upload).
 - **Windows Worker Laptop (`C:\affiliate-worker`):** `worker-windows/` (`node dist\daemon.js`), **`gemini-webapi`** via `uv` (`scripts/gemini_bridge.py`, zero-F12 login `login-gemini.bat`), **`gflow-cli` v0.120.0** (via `uv`), FFmpeg preview encoder, isolated profiles (`chrome_profile` & `gflow_home`). Supports **`WORKER_MODE=hybrid`** (mock riset/Gemini + real Flow) and **`WORKER_MODE=pro`** (mock riset / Shopee Auto-Sync + **real Gemini Web Pro** + **real Google Flow**).
 - **Phone / Browser:** Responsive dashboard & Meja QC (`Approve` / `Regen` / `Reject`).
 

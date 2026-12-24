@@ -1,3 +1,4 @@
+pub mod candidates;
 pub mod events;
 pub mod health;
 pub mod items;

@@ -202,6 +202,37 @@ CREATE TABLE IF NOT EXISTS performance_logs (
 CREATE INDEX IF NOT EXISTS idx_performance_logs_date
     ON performance_logs(recorded_date DESC, id DESC);
 
+CREATE TABLE IF NOT EXISTS candidate_pool (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    keyword_id INTEGER REFERENCES research_keywords(id) ON DELETE SET NULL,
+    keyword TEXT NOT NULL,
+    product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    listing_id INTEGER NOT NULL REFERENCES platform_listings(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL CHECK(platform IN ('tiktok', 'shopee')) DEFAULT 'shopee',
+    title TEXT NOT NULL,
+    shop_name TEXT,
+    product_url TEXT NOT NULL UNIQUE,
+    affiliate_url TEXT,
+    price REAL,
+    commission_snapshot REAL,
+    commission_pct REAL,
+    commission_xtra INTEGER NOT NULL DEFAULT 0 CHECK(commission_xtra IN (0, 1)),
+    rating REAL,
+    review_count INTEGER,
+    shop_rating REAL,
+    shop_badge TEXT,
+    sold_total INTEGER,
+    sold_30d INTEGER,
+    selection_score REAL NOT NULL DEFAULT 0,
+    selection_reason TEXT,
+    image_urls_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_candidate_pool_score
+    ON candidate_pool(selection_score DESC, updated_at DESC);
+
 INSERT OR IGNORE INTO workers (id, status, max_jobs_per_run)
 VALUES ('default', 'OFFLINE', 3);
 

@@ -224,3 +224,32 @@ pub struct PerformanceSummaryDto {
     pub top_items: Vec<PerformanceTopItemDto>,
     pub prompt_context: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CandidatePoolDto {
+    pub id: i64,
+    pub keyword_id: Option<i64>,
+    pub keyword: String,
+    pub product_id: i64,
+    pub listing_id: i64,
+    pub platform: String,
+    pub title: String,
+    pub shop_name: Option<String>,
+    pub product_url: String,
+    pub affiliate_url: Option<String>,
+    pub price: Option<f64>,
+    pub commission_snapshot: Option<f64>,
+    pub commission_pct: Option<f64>,
+    pub commission_xtra: bool,
+    pub rating: Option<f64>,
+    pub review_count: Option<i64>,
+    pub shop_rating: Option<f64>,
+    pub shop_badge: Option<String>,
+    pub sold_total: Option<i64>,
+    pub sold_30d: Option<i64>,
+    pub selection_score: f64,
+    pub selection_reason: Option<String>,
+    pub image_urls: Vec<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}

@@ -27,16 +27,16 @@ export function TutorialView({
   const timeline = [
     {
       no: '1',
-      title: 'Cari Produk di Shopee Affiliate',
-      actor: 'Chrome Harian Istri',
+      title: 'Cari & Pilih Produk di Tab Riset',
+      actor: 'Chrome Harian Istri + Tab Riset',
       icon: Laptop,
       time: '±30 detik',
       doWhat:
-        'Buka halaman Penawaran Produk Shopee Affiliate dan ketik kata kunci barang (contoh: "botol minum", "wajan grill", "organizer").',
+        'Cari kata kunci di Penawaran Produk Shopee Affiliate (Shopee Collector v0.3.2), lalu buka tab Riset untuk memilih sendiri barang yang mau dibuatkan video + tentukan jumlah video (1–5) dan skenario berbeda.',
       whatHappens:
-        'Ekstensi Shopee Collector v0.3.1 otomatis menyaring produk wajib Komisi ≥ 10%, label KOMISI XTRA, dan terjual banyak, lalu mengirim produk terbaik + 3 foto asli ke STB.',
-      successSign: 'Popup ekstensi menampilkan "Auto-Sync OK" dan kata kunci muncul di tab Riset.',
-      cta: 'Lihat Tab Riset',
+        'Seluruh produk yang lolos filter (Komisi ≥ 10%, KOMISI XTRA, terjual ≥ 100) masuk ke daftar pilih tanpa langsung memotong kredit. Saat kamu klik Buat Video, STB mengunduh 3 foto asli dan membuat antrean variasi berbeda.',
+      successSign: 'Popup menampilkan "Masuk daftar pilih" & produk tampil di tab Riset.',
+      cta: 'Buka Tab Riset',
       onClick: () => onJumpToTab('keywords'),
     },
     {

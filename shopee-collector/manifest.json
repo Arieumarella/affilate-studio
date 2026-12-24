@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Affiliate Studio — Shopee Collector",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Read-only Shopee Affiliate ID collector with automatic deduplication, real CDN gallery URLs, and background Auto-Sync to Affiliate Studio.",
   "permissions": ["storage"],
   "host_permissions": [

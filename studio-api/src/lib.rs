@@ -23,6 +23,15 @@ pub fn build_router(state: AppState) -> Router {
             "/api/keywords",
             get(routes::keywords::list_keywords).post(routes::keywords::create_keyword),
         )
+        .route("/api/candidates", get(routes::candidates::list_candidates))
+        .route(
+            "/api/candidates/enqueue",
+            post(routes::candidates::enqueue_candidates),
+        )
+        .route(
+            "/api/candidates/{id}",
+            axum::routing::delete(routes::candidates::delete_candidate),
+        )
         .route("/api/items", get(routes::items::list_items))
         .route(
             "/api/items/{id}",

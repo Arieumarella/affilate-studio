@@ -49,7 +49,7 @@ pub struct WorkerClaimRequest {
     pub worker_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct RawCandidateInput {
     pub platform: String,
     pub shop_name: String,
@@ -706,6 +706,8 @@ pub struct ShopeeImportCandidate {
 pub struct ShopeeImportRequest {
     pub keyword: String,
     pub worker_id: Option<String>,
+    #[serde(default)]
+    pub auto_queue: bool,
     pub candidates: Vec<ShopeeImportCandidate>,
 }
 
@@ -734,7 +736,7 @@ fn sniff_image_ext(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-async fn download_shopee_images(
+pub(crate) async fn download_shopee_images(
     media_dir: &Path,
     listing_id: i64,
     urls: &[String],
@@ -798,12 +800,14 @@ pub async fn worker_shopee_import(
     }
 
     let worker_id = req.worker_id.unwrap_or_else(|| "default".to_string());
+    let auto_queue = req.auto_queue;
     let image_map: Vec<Vec<String>> = req.candidates.iter().map(|c| c.image_urls.clone()).collect();
     let raw_candidates: Vec<RawCandidateInput> = req.candidates.into_iter().map(|c| c.base).collect();
 
-    // Step 1: Atomically upsert keyword, record snapshots, score & persist listings.
+    // Step 1: Atomically upsert keyword, record snapshots, score & persist listings + candidate_pool.
     let kw_for_tx = keyword.clone();
-    let (kw_id, ranked_with_imgs, disqualified_count) = state
+    let raw_for_pool = raw_candidates.clone();
+    let (kw_id, ranked_with_imgs, pool_count, disqualified_count) = state
         .db
         .with_immediate_tx(move |tx| {
             let existing_kw: Option<i64> = tx
@@ -983,6 +987,73 @@ pub async fn worker_shopee_import(
                     ],
                 )?;
                 let listing_id = tx.last_insert_rowid();
+                let safe_imgs: Vec<String> = image_map[sc.input_index]
+                    .iter()
+                    .filter(|u| is_allowed_shopee_image_url(u))
+                    .take(6)
+                    .cloned()
+                    .collect();
+                if !safe_imgs.is_empty() && is_valid_canonical_url(&c.product_url) {
+                    let imgs_json = serde_json::to_string(&safe_imgs).unwrap_or_else(|_| "[]".to_string());
+                    let orig = &raw_for_pool[sc.input_index];
+                    tx.execute(
+                        "INSERT INTO candidate_pool (
+                            keyword_id, keyword, product_id, listing_id, platform, title, shop_name,
+                            product_url, affiliate_url, price, commission_snapshot, commission_pct,
+                            commission_xtra, rating, review_count, shop_rating, shop_badge,
+                            sold_total, sold_30d, selection_score, selection_reason, image_urls_json
+                        ) VALUES (
+                            ?1, ?2, ?3, ?4, 'shopee', ?5, ?6,
+                            ?7, ?8, ?9, ?10, ?11,
+                            ?12, ?13, ?14, ?15, ?16,
+                            ?17, ?18, ?19, ?20, ?21
+                        )
+                        ON CONFLICT(product_url) DO UPDATE SET
+                            keyword_id = excluded.keyword_id,
+                            keyword = excluded.keyword,
+                            listing_id = excluded.listing_id,
+                            title = excluded.title,
+                            shop_name = excluded.shop_name,
+                            affiliate_url = COALESCE(excluded.affiliate_url, candidate_pool.affiliate_url),
+                            price = excluded.price,
+                            commission_snapshot = excluded.commission_snapshot,
+                            commission_pct = excluded.commission_pct,
+                            commission_xtra = excluded.commission_xtra,
+                            rating = excluded.rating,
+                            review_count = excluded.review_count,
+                            shop_rating = excluded.shop_rating,
+                            shop_badge = excluded.shop_badge,
+                            sold_total = excluded.sold_total,
+                            sold_30d = excluded.sold_30d,
+                            selection_score = excluded.selection_score,
+                            selection_reason = excluded.selection_reason,
+                            image_urls_json = excluded.image_urls_json,
+                            updated_at = datetime('now')",
+                        rusqlite::params![
+                            kw_id,
+                            &kw_for_tx,
+                            product_id,
+                            listing_id,
+                            &c.title,
+                            &c.shop_name,
+                            &c.product_url,
+                            &c.affiliate_url,
+                            orig.price,
+                            orig.commission_snapshot,
+                            c.commission_pct,
+                            if c.commission_xtra { 1 } else { 0 },
+                            c.rating,
+                            c.review_count,
+                            c.shop_rating,
+                            &c.shop_badge,
+                            c.sold_total,
+                            c.sold_30d,
+                            sc.selection_score,
+                            &sc.selection_reason,
+                            imgs_json,
+                        ],
+                    )?;
+                }
                 persisted.push((
                     sc.rank,
                     product_id,
@@ -994,9 +1065,56 @@ pub async fn worker_shopee_import(
                 ));
             }
 
-            Ok((kw_id, persisted, ranking.disqualified.len()))
+            let pool_count: usize = persisted
+                .iter()
+                .filter(|(_, _, _, _, url, _, imgs)| {
+                    is_valid_canonical_url(url) && imgs.iter().any(|u| is_allowed_shopee_image_url(u))
+                })
+                .count();
+            if pool_count > 0 {
+                tx.execute(
+                    "UPDATE research_keywords SET status = 'SEARCHED' WHERE id = ?1",
+                    [kw_id],
+                )?;
+            }
+
+            Ok((kw_id, persisted, pool_count, ranking.disqualified.len()))
         })
         .await?;
+
+    // Manual picker mode (default): store all eligible candidates in candidate_pool without auto-queuing jobs.
+    if !auto_queue {
+        let status = if pool_count > 0 {
+            "POOL_UPDATED"
+        } else {
+            "NO_ELIGIBLE_OR_NO_IMAGE"
+        };
+        if pool_count == 0 {
+            state
+                .db
+                .with_conn(move |conn| {
+                    conn.execute(
+                        "UPDATE research_keywords SET status = 'FAILED' WHERE id = ?1",
+                        [kw_id],
+                    )?;
+                    Ok(())
+                })
+                .await?;
+        } else {
+            state.emit_event(
+                "candidates_updated",
+                json!({ "keyword": keyword, "pool_count": pool_count }),
+            );
+        }
+        return Ok(Json(json!({
+            "keyword_id": kw_id,
+            "keyword": keyword,
+            "status": status,
+            "pool_count": pool_count,
+            "ranked_count": ranked_with_imgs.len(),
+            "disqualified_count": disqualified_count,
+        })));
+    }
 
     // Step 2: Check top winner duplicate guard & download real Shopee CDN photos outside DB tx.
     let mut selected: Option<(i64, i64, String, String, f64, Vec<(i64, String, usize)>)> = None;

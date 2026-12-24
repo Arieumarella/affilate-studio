@@ -1,21 +1,56 @@
 import { useState, type FormEvent } from 'react';
-import { Plus, SlidersHorizontal, Sparkles } from 'lucide-react';
-import type { AutoPickConfig, KeywordRow } from '../types';
+import {
+  CheckSquare,
+  ExternalLink,
+  Image as ImageIcon,
+  Play,
+  Plus,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  Trash2,
+} from 'lucide-react';
+import type { AutoPickConfig, CandidatePoolItem, KeywordRow } from '../types';
 import { Card, Spinner, StatusBadge, formatShortTime } from './Badge';
+
+interface SelectionState {
+  videoCount: number;
+  hints: string[];
+  showHints: boolean;
+}
+
+function formatRp(n: number | null | undefined): string {
+  if (!n) return 'Rp0';
+  return 'Rp' + Math.round(n).toLocaleString('id-ID');
+}
 
 export function KeywordsView({
   keywords,
+  candidates,
+  candidateKeywords,
   autoPick,
   onAddKeyword,
+  onEnqueueCandidates,
+  onDeleteCandidate,
   onOpenSettings,
 }: {
   keywords: KeywordRow[];
+  candidates: CandidatePoolItem[];
+  candidateKeywords: string[];
   autoPick: AutoPickConfig | null;
   onAddKeyword: (payload: {
     keyword: string;
     niche?: string;
     platform_target: 'tiktok' | 'shopee' | 'both';
   }) => Promise<void>;
+  onEnqueueCandidates: (
+    items: Array<{
+      candidate_id: number;
+      video_count: number;
+      scenario_hints: string[];
+    }>,
+  ) => Promise<void>;
+  onDeleteCandidate: (id: number) => Promise<void>;
   onOpenSettings: () => void;
 }) {
   const [keyword, setKeyword] = useState('');
@@ -23,6 +58,11 @@ export function KeywordsView({
   const [platform, setPlatform] = useState<'tiktok' | 'shopee' | 'both'>('both');
   const [submitting, setSubmitting] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
+
+  const [candKwFilter, setCandKwFilter] = useState<string>('__ALL__');
+  const [selections, setSelections] = useState<Record<number, SelectionState>>({});
+  const [enqueueing, setEnqueueing] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -41,24 +81,392 @@ export function KeywordsView({
     }
   };
 
+  const toggleSelect = (id: number) => {
+    setSelections((prev) => {
+      if (prev[id]) {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      return {
+        ...prev,
+        [id]: { videoCount: 1, hints: [''], showHints: false },
+      };
+    });
+  };
+
+  const setVideoCount = (id: number, count: number) => {
+    const safe = Math.min(5, Math.max(1, count));
+    setSelections((prev) => {
+      const cur = prev[id] ?? { videoCount: 1, hints: [''], showHints: false };
+      const hints = Array.from({ length: safe }, (_, i) => cur.hints[i] ?? '');
+      return {
+        ...prev,
+        [id]: { ...cur, videoCount: safe, hints },
+      };
+    });
+  };
+
+  const setHint = (id: number, idx: number, val: string) => {
+    setSelections((prev) => {
+      const cur = prev[id];
+      if (!cur) return prev;
+      const hints = [...cur.hints];
+      hints[idx] = val;
+      return { ...prev, [id]: { ...cur, hints } };
+    });
+  };
+
+  const toggleHints = (id: number) => {
+    setSelections((prev) => {
+      const cur = prev[id];
+      if (!cur) return prev;
+      return { ...prev, [id]: { ...cur, showHints: !cur.showHints } };
+    });
+  };
+
+  const selectedIds = Object.keys(selections).map(Number);
+  const totalVideos = selectedIds.reduce(
+    (sum, id) => sum + (selections[id]?.videoCount ?? 0),
+    0,
+  );
+
+  const handleEnqueue = async () => {
+    if (selectedIds.length === 0) return;
+    setEnqueueing(true);
+    try {
+      const payload = selectedIds.map((id) => ({
+        candidate_id: id,
+        video_count: selections[id].videoCount,
+        scenario_hints: selections[id].hints.map((h) => h.trim()),
+      }));
+      await onEnqueueCandidates(payload);
+      setSelections({});
+    } finally {
+      setEnqueueing(false);
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    setDeletingId(id);
+    try {
+      await onDeleteCandidate(id);
+      setSelections((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const visibleCandidates =
+    candKwFilter === '__ALL__'
+      ? candidates
+      : candidates.filter((c) => c.keyword.toLowerCase() === candKwFilter.toLowerCase());
+
   const filtered =
     statusFilter === 'ALL'
       ? keywords
       : keywords.filter((k) => k.status.toUpperCase() === statusFilter);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24">
+      {/* Sticky Selection Action Bar */}
+      {selectedIds.length > 0 && (
+        <div className="sticky top-16 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-900 px-4 py-3 text-white shadow-lg">
+          <div className="text-xs">
+            <span className="font-bold">{selectedIds.length} produk dipilih</span>
+            <span className="mx-1.5 opacity-60">•</span>
+            <span>
+              Total <strong>{totalVideos} video</strong> (masing-masing skenario berbeda)
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={enqueueing}
+              onClick={() => setSelections({})}
+              className="rounded-lg border border-white/25 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/10"
+            >
+              Reset
+            </button>
+            <button
+              type="button"
+              disabled={enqueueing}
+              onClick={handleEnqueue}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-4 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-60"
+            >
+              {enqueueing ? (
+                <Spinner className="h-3.5 w-3.5" />
+              ) : (
+                <Play className="h-3.5 w-3.5" />
+              )}
+              {enqueueing ? 'Mengantrekan...' : `Buat ${totalVideos} Video`}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Manual Product Picker Pool */}
+      <Card className="p-4">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">
+              Pilih Produk Lolos Filter ({visibleCandidates.length})
+            </h2>
+            <p className="text-xs text-slate-500">
+              Sistem tidak lagi memilih otomatis. Centang barang yang kamu mau, tentukan{' '}
+              <strong>jumlah video (1–5)</strong> per barang, lalu klik{' '}
+              <strong>Buat Video</strong>.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Atur Filter
+          </button>
+        </div>
+
+        {/* Keyword filter chips */}
+        {candidateKeywords.length > 0 && (
+          <div className="mb-3 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCandKwFilter('__ALL__')}
+              className={`rounded-full px-3 py-1 text-[11px] font-medium ${
+                candKwFilter === '__ALL__'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              Semua ({candidates.length})
+            </button>
+            {candidateKeywords.map((kw) => {
+              const count = candidates.filter(
+                (c) => c.keyword.toLowerCase() === kw.toLowerCase(),
+              ).length;
+              return (
+                <button
+                  key={kw}
+                  type="button"
+                  onClick={() => setCandKwFilter(kw)}
+                  className={`rounded-full px-3 py-1 text-[11px] font-medium ${
+                    candKwFilter.toLowerCase() === kw.toLowerCase()
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {kw} ({count})
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {visibleCandidates.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center text-xs text-slate-500">
+            Belum ada produk di daftar pilih. Buka <strong>Shopee Affiliate</strong> di Chrome
+            harian istri dengan ekstensi <strong>Shopee Collector v0.3.2</strong> lalu cari
+            kata kunci produk — seluruh barang lolos filter akan otomatis muncul di sini untuk
+            kamu pilih.
+          </div>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2">
+            {visibleCandidates.map((c) => {
+              const sel = selections[c.id];
+              const isSelected = Boolean(sel);
+              const thumb = c.image_urls[0];
+              return (
+                <div
+                  key={c.id}
+                  className={`rounded-xl border p-3 transition ${
+                    isSelected
+                      ? 'border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex gap-3">
+                    {/* Thumbnail */}
+                    <button
+                      type="button"
+                      onClick={() => toggleSelect(c.id)}
+                      className="relative h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-slate-100"
+                    >
+                      {thumb ? (
+                        <img
+                          src={thumb}
+                          alt={c.title}
+                          loading="lazy"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center text-slate-400">
+                          <ImageIcon className="h-5 w-5" />
+                        </div>
+                      )}
+                      <span className="absolute top-1 left-1 rounded bg-white/90 p-0.5 text-slate-900 shadow-xs">
+                        {isSelected ? (
+                          <CheckSquare className="h-4 w-4 text-emerald-700" />
+                        ) : (
+                          <Square className="h-4 w-4 text-slate-500" />
+                        )}
+                      </span>
+                    </button>
+
+                    {/* Info */}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleSelect(c.id)}
+                          className="line-clamp-2 text-left text-xs font-semibold text-slate-900 hover:text-emerald-800"
+                        >
+                          {c.title}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === c.id}
+                          title="Hapus dari daftar pilih"
+                          onClick={() => handleDelete(c.id)}
+                          className="shrink-0 rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                        >
+                          {deletingId === c.id ? (
+                            <Spinner className="h-3.5 w-3.5" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                        <span className="truncate font-medium">{c.shop_name ?? 'Toko'}</span>
+                        {c.shop_badge && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-700">
+                            {c.shop_badge}
+                          </span>
+                        )}
+                        <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">
+                          {c.keyword}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px]">
+                        <span className="font-bold text-slate-900">{formatRp(c.price)}</span>
+                        <span className="font-semibold text-emerald-700">
+                          Komisi {c.commission_pct?.toFixed(0) ?? 0}%
+                          {c.commission_xtra ? ' XTRA' : ''} (
+                          {formatRp(c.commission_snapshot)})
+                        </span>
+                        <span className="text-slate-600">
+                          Terjual {c.sold_total ?? c.sold_30d ?? 0}
+                        </span>
+                        <span className="text-amber-700">★{c.rating?.toFixed(1) ?? '—'}</span>
+                        <span className="text-slate-500">
+                          {c.image_urls.length} foto • Skor {c.selection_score.toFixed(1)}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <a
+                          href={c.affiliate_url || c.product_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 hover:text-slate-900"
+                        >
+                          <ExternalLink className="h-3 w-3" />
+                          Cek Produk
+                        </a>
+                        {!isSelected && (
+                          <button
+                            type="button"
+                            onClick={() => toggleSelect(c.id)}
+                            className="ml-auto rounded-lg bg-slate-900 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-slate-800"
+                          >
+                            Pilih
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Per-product video count & optional scenario notes */}
+                  {isSelected && sel && (
+                    <div className="mt-3 space-y-2 border-t border-emerald-200 pt-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-slate-800">Jumlah video:</span>
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => setVideoCount(c.id, n)}
+                              className={`h-7 w-7 rounded-lg text-xs font-bold ${
+                                sel.videoCount === n
+                                  ? 'bg-emerald-700 text-white'
+                                  : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleHints(c.id)}
+                          className="text-[11px] font-semibold text-emerald-800 hover:underline"
+                        >
+                          {sel.showHints
+                            ? 'Sembunyikan catatan skenario'
+                            : '+ Atur skenario sendiri (opsional)'}
+                        </button>
+                      </div>
+
+                      {!sel.showHints && sel.videoCount > 1 && (
+                        <p className="text-[11px] text-emerald-900/80">
+                          Gemini otomatis membuat <strong>{sel.videoCount} skenario berbeda</strong>{' '}
+                          (lokasi, sudut kamera, &amp; aktivitas berbeda) untuk produk yang sama.
+                        </p>
+                      )}
+
+                      {sel.showHints && (
+                        <div className="space-y-1.5">
+                          {Array.from({ length: sel.videoCount }, (_, idx) => (
+                            <input
+                              key={idx}
+                              type="text"
+                              value={sel.hints[idx] ?? ''}
+                              onChange={(e) => setHint(c.id, idx, e.target.value)}
+                              placeholder={`Video ${idx + 1}: kosongkan untuk otomatis, atau tulis skenario (mis. pagi di dapur / meja kerja / teras)`}
+                              className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] outline-none focus:border-emerald-600"
+                            />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
+
+      {/* Filter Summary + Manual Keyword */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="p-4 lg:col-span-2">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">
-                Tambah Kata Kunci Manual (Cadangan)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Antrean utama masuk otomatis dari Hermes cronjob Radar Affiliate &amp; Telegram.
-              </p>
-            </div>
+          <div className="mb-3">
+            <h2 className="text-sm font-semibold text-slate-900">
+              Tambah Kata Kunci Manual (Cadangan)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Antrean utama masuk otomatis dari pencarian di Shopee Collector v0.3.2.
+            </p>
           </div>
           <form onSubmit={handleSubmit} className="grid gap-2.5 sm:grid-cols-12">
             <input
@@ -99,7 +507,7 @@ export function KeywordsView({
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900">
               <Sparkles className="h-4 w-4 text-amber-500" />
-              Filter Auto-Pick Aktif
+              Filter Produk Aktif
             </div>
             <button
               type="button"
@@ -112,10 +520,6 @@ export function KeywordsView({
           </div>
           {autoPick ? (
             <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-slate-600">
-              <div>
-                Rating ≥{' '}
-                <strong className="text-slate-900">{autoPick.min_product_rating}</strong>
-              </div>
               <div>
                 Komisi ≥{' '}
                 <strong className="text-slate-900">{autoPick.min_commission_pct}%</strong>
@@ -130,16 +534,16 @@ export function KeywordsView({
                 <strong className="text-slate-900">{autoPick.min_sold_total ?? 100}</strong>
               </div>
               <div>
+                Rating ≥{' '}
+                <strong className="text-slate-900">{autoPick.min_product_rating}</strong>
+              </div>
+              <div>
                 Ulasan ≥{' '}
                 <strong className="text-slate-900">{autoPick.min_review_count}</strong>
               </div>
               <div>
                 Foto ≥{' '}
                 <strong className="text-slate-900">{autoPick.min_photo_short_side}px</strong>
-              </div>
-              <div>
-                Skor foto ≥{' '}
-                <strong className="text-slate-900">{autoPick.min_photo_quality}</strong>
               </div>
               <div>
                 Blokir:{' '}
@@ -154,10 +558,11 @@ export function KeywordsView({
         </Card>
       </div>
 
+      {/* Keywords history */}
       <Card className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
           <h2 className="text-sm font-semibold text-slate-900">
-            Antrean Kata Kunci ({filtered.length})
+            Riwayat Kata Kunci ({filtered.length})
           </h2>
           <div className="flex flex-wrap gap-1.5">
             {['ALL', 'PENDING', 'SEARCHING', 'SEARCHED', 'FAILED'].map((st) => (

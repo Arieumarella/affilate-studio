@@ -12,7 +12,7 @@
 [STB #1: cloudflared] ──► http://127.0.0.1:<PORT> (loopback only; default template 8787, aktif 8788)
                              │
                              ▼
-                  [studio-api v0.2.0 (1 Rust Binary, 7.24 MB di release/stb/)]
+                  [studio-api (1 Rust Binary, 7.63 MB di release/stb/)]
                   ├── Axum 0.8 HTTP + SSE (keepalive 20s) + 50 MB limit pada /api/worker/complete
                   ├── SQLite WAL (rusqlite 0.32 bundled)
                   ├── Embedded UI (React 18 + Vite 6 + Tailwind v4 via rust-embed)
@@ -22,7 +22,7 @@
                              │ (Pull / Heartbeat tiap 4 detik, tetap hidup saat render panjang)
                   [Laptop Istri (Windows) — C:\affiliate-worker]
                   ├── dist\daemon.js (Node.js LTS, WORKER_MODE=mock|hybrid|pro|live)
-                  ├── shopee-collector v0.3.0 (Chrome harian normal, read-only Auto-Sync ke /api/worker/shopee-import)
+                  ├── shopee-collector v0.3.2 (Chrome harian normal, read-only Auto-Sync ke candidate_pool)
                   ├── gemini-webapi (via uv, scripts/gemini_bridge.py, cookie tanpa F12 via login-gemini.bat)
                   │    └── Prompt & Photo Vision: Gemini Web Pro (foto asli + JSON scene/caption terpisah)
                   ├── gflow-cli v0.120.0 (via uv, GFLOW_CLI_HOME=C:\affiliate-worker\gflow_home)
@@ -60,6 +60,7 @@ affilate-studio/
 │   │       ├── health.rs
 │   │       ├── events.rs
 │   │       ├── keywords.rs
+│   │       ├── candidates.rs    # candidate_pool list, bulk enqueue (1–5 video/produk), delete
 │   │       ├── items.rs
 │   │       ├── media.rs         # Admin & worker media route (Range 206, anti traversal)
 │   │       ├── performance.rs   # performance_logs CRUD, CSV/JSON import, summary prompt_context
@@ -154,6 +155,7 @@ PRAGMA busy_timeout = 5000;
 11. **`events_log`**: `id`, `content_item_id`, `actor`, `action`, `detail_json`, `created_at`.
 
 12. **`performance_logs`**: `id`, `content_item_id` (nullable FK), `product_title`, `platform` (`tiktok|shopee|ig_reels|yt_shorts|other`), `hook_note`, `views`, `clicks`, `orders`, `commission_idr`, `recorded_date`, `source` (`manual|csv|email_digest|hermes`), `created_at`. Index: `(recorded_date DESC, id DESC)`.
+13. **`candidate_pool`**: `id`, `keyword_id`, `keyword`, `product_id`, `listing_id`, `platform`, `title`, `shop_name`, `product_url UNIQUE`, `affiliate_url`, `price`, `commission_snapshot`, `commission_pct`, `commission_xtra`, `rating`, `review_count`, `shop_rating`, `shop_badge`, `sold_total`, `sold_30d`, `selection_score`, `selection_reason`, `image_urls_json`, `created_at`, `updated_at`. Index: `idx_candidate_pool_score (keyword, selection_score DESC)`.
 
 ## 4. Algoritma Auto-Pick Toko & Foto (`studio-api/src/scoring.rs`)
 - **Parser angka Indonesia:** `"1,2 rb"` / `"1.2K"` → `1200`, `"3,5 jt"` / `"3.5M"` → `3500000`, `"12.400"` → `12400`, `"10rb+ terjual"` → `10000`.
@@ -209,6 +211,7 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - `GET /api/health` — publik, cek hidup.
 - `GET /api/events` — Admin, SSE stream (`keepalive` 20 detik).
 - `GET/POST /api/keywords` — Admin, daftar/tambah kata kunci (otomatis enqueue job `research`).
+- `GET /api/candidates?keyword=...&limit=100`, `POST /api/candidates/enqueue`, `DELETE /api/candidates/{id}` — Admin, daftar produk lolos filter (`candidate_pool`), antre massal `1–5` video per produk (`variant_index`, `variant_total`, `scenario_hint` di `payload_json`), serta hapus kandidat.
 - `GET /api/items?status=...`, `GET/PATCH /api/items/{id}` — Admin.
 - `POST /api/items/{id}/action` — Admin, transisi atomik (`BEGIN IMMEDIATE`, `WHERE status = 'PENDING_QC'`, `409 Conflict` bila dobel): `approve`, `regen` (`from_scene_no`, `review_note`, tandai `STALE`), `reject` (`reason`, `cooldown_days`, hapus media).
 - `GET /api/media/{id}?kind=video|ref|thumb` — Admin, HTTP `Range` (`206`), `Cache-Control: private`, anti path traversal.
@@ -219,12 +222,12 @@ Menggunakan `HanaokaYuzu/Gemini-API` (`gemini_webapi`) via `uv` agar tidak berga
 - `POST /api/worker/heartbeat` — Worker, lapor status & terima/hapus `desired_action` atomik.
 - `POST /api/worker/claim` — Worker, ambil 1 job `PENDING` atomik (`BEGIN IMMEDIATE`).
 - `POST /api/worker/candidates` — Worker, setor kandidat + `listing_snapshots` untuk dihitung skor oleh Rust.
-- `POST /api/worker/shopee-import` — Worker (`WORKER_TOKEN`), Auto-Sync dari `shopee-collector`: auto-upsert `research_keywords`, skor kandidat, unduh hingga 3 foto asli dari allowlist ketat `https://down-id.img.susercontent.com/file/` (anti-SSRF, validasi magic bytes JPEG/PNG/WebP, maks 5 MB), cegah job duplikat 24 jam, dan langsung antrekan `gemini_prompt`.
+- `POST /api/worker/shopee-import` — Worker (`WORKER_TOKEN`), Auto-Sync dari `shopee-collector` v0.3.2: auto-upsert `research_keywords`, skor kandidat, simpan seluruh kandidat lolos filter (dengan URL CDN Shopee ter-allowlist) ke **`candidate_pool`** dan kembalikan `status: "POOL_UPDATED"` tanpa auto-queue job (`auto_queue: false` default). Bila `auto_queue: true`, unduh hingga 3 foto asli (anti-SSRF, validasi magic bytes JPEG/PNG/WebP, maks 5 MB) & antrekan `gemini_prompt`.
 - `GET /api/worker/items/{id}/context` — Worker, ambil metadata item + daftar scene (`prompt_en`, `mode`, `flow_project_url`, `selected_image`).
 - `GET /api/worker/media/{id}?kind=ref[&image_id=N|&slide=N]` — Worker, unduh 1 atau multi foto referensi asli produk sebelum Gemini / `gflow video r2v`.
 - `POST /api/worker/complete` — Worker (`DefaultBodyLimit` **`50 MB`**), unggah foto terpilih, JSON scene, `preview.mp4` 720p, `thumb.jpg`, atau `debug_screenshot.png`.
 
 ## 8. Target Build & Deployment
-- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.42 MB`, SHA256 `3d420bb7...`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
+- **STB #1:** `powershell -ExecutionPolicy Bypass -File deploy\build-stb-arm64.ps1` → `release/stb/studio-api-aarch64-linux-musl` (`7.63 MB`, SHA256 `e7a455ad2ccb33b05710b88d19a7dfee13c425eb454baa53ffde7c6823d00dac`) + `.sha256` di-commit ke `main` agar STB cukup `git pull` & verifikasi `sha256sum -c` (tanpa manual GitHub Release UI). Bind `127.0.0.1:<PORT>` (template `8787`, STB aktif `8788`).
 - **Laptop Istri (ZIP):** `powershell -ExecutionPolicy Bypass -File deploy\pack-worker-zip.ps1` → `dist-packages\affiliate-worker-windows.zip` (berisi `package.json`, `package-lock.json`, `dist/`, `scripts/` tanpa `.pyc`, `config/` tanpa `worker.env`/`.env`/`gemini_cookies.json`, `start-worker.bat`, `login-gemini.bat`, `login-gflow.bat`, `login-sekali.bat`). Di laptop istri: `npm ci --omit=dev` + `uv tool install gflow-cli` + `login-gflow.bat` sekali + `login-gemini.bat` sekali + `start-worker.bat` harian.
 - **GitHub:** `https://github.com/Arieumarella/affilate-studio.git` (branch `main`, tag `v0.1.0`, `v0.1.1`, `v0.2.0`).

@@ -140,6 +140,9 @@ function render(items) {
 function formatSyncSummary(s) {
   if (!s) return '';
   if (!s.ok) return `Sync terakhir gagal (${s.keyword || '-'}): ${s.error}`;
+  if (s.status === 'POOL_UPDATED') {
+    return `Masuk daftar pilih [${s.keyword}]: ${s.pool_count} produk lolos filter — pilih di tab Riset!`;
+  }
   if (s.status === 'QUEUED') {
     return `Auto-Sync OK [${s.keyword}]: #1 ${s.winner_title} (skor ${s.selection_score}, ${s.images_saved} foto)`;
   }

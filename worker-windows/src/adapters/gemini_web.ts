@@ -230,12 +230,29 @@ export class GeminiWebApiAdapter {
         : { total_logs: 0, prompt_context: '' };
 
     const template = loadPromptTemplate(ctx.config.configDir);
-    const basePrompt = renderGeminiPrompt(template, {
+    let basePrompt = renderGeminiPrompt(template, {
       productTitle: itemCtx.product_title,
       platform: itemCtx.primary_listing?.platform || 'shopee',
       shopName: itemCtx.primary_listing?.shop_name || 'Toko',
       performanceMemory: perfSummary.prompt_context,
     });
+
+    const variantIndex = Number(job.payload.variant_index ?? 0);
+    const variantTotal = Number(job.payload.variant_total ?? 0);
+    const scenarioHint = String(job.payload.scenario_hint ?? '').trim();
+    if (scenarioHint) {
+      basePrompt += `\n\nARAHAN SKENARIO KHUSUS (WAJIB DIIKUTI):\n- ${scenarioHint}\n- Tetap patuhi seluruh aturan di atas (natural Indonesia, tanpa suara/hook/poster, produk 100% autentik).`;
+    } else if (variantTotal > 1 && variantIndex >= 1) {
+      const styleExamples = [
+        'suasana pagi santai di dapur/meja kerja rumah Indonesia dengan cahaya jendela lembut',
+        'pengambilan agak dekat fokus tangan orang Indonesia mendemonstrasikan fungsi utama produk secara tenang',
+        'suasana sore/santai di ruang tamu/teras rumah Indonesia dengan sudut kamera sedikit berbeda',
+        'konteks pemakaian cepat sehari-hari di rumah/kamar kos Indonesia yang rapi',
+        'sudut pandang natural dari samping yang menonjolkan detail material dan ukuran asli produk',
+      ];
+      const suggested = styleExamples[(variantIndex - 1) % styleExamples.length];
+      basePrompt += `\n\nARAHAN VARIASI VIDEO (${variantIndex} dari ${variantTotal}):\n- Ini adalah variasi video ke-${variantIndex} untuk produk yang sama. Buat skenario, lokasi, sudut kamera, dan aktivitas yang BERBEDA dari variasi lainnya.\n- Gunakan nuansa: ${suggested}.\n- Tetap patuhi seluruh aturan di atas (natural Indonesia, tanpa suara/hook/poster, produk 100% autentik).`;
+    }
 
     const promptFile = path.join(workDir, `gemini_prompt_${job.id}.txt`);
     const maxAttempts = 2;

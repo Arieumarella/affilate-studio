@@ -212,3 +212,37 @@ export interface PerformanceListResponse {
   logs: PerformanceLog[];
   summary: PerformanceSummary;
 }
+
+export interface CandidatePoolItem {
+  id: number;
+  keyword_id: number | null;
+  keyword: string;
+  product_id: number;
+  listing_id: number;
+  platform: string;
+  title: string;
+  shop_name: string | null;
+  product_url: string;
+  affiliate_url: string | null;
+  price: number | null;
+  commission_snapshot: number | null;
+  commission_pct: number | null;
+  commission_xtra: boolean;
+  rating: number | null;
+  review_count: number | null;
+  shop_rating: number | null;
+  shop_badge: string | null;
+  sold_total: number | null;
+  sold_30d: number | null;
+  selection_score: number;
+  selection_reason: string | null;
+  image_urls: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ListCandidatesResponse {
+  candidates: CandidatePoolItem[];
+  keywords: string[];
+  total: number;
+}

@@ -17,8 +17,8 @@
 | Perangkat | Peran | Beban / Instalasi |
 | :--- | :--- | :--- |
 | **Laptop Dev (User)** | Ngoding (Antigravity / OpenCode), *build* UI, *cross-compile* binary Rust ARM64 (`cargo-zigbuild` + `zig`), dan kemas ZIP worker. | Rust, `w64devkit`, Zig, `cargo-zigbuild`, Node.js, FFmpeg, Git |
-| **STB #1 (ARM64)** | Server utama (`studio-api` Rust `v0.2.0`, `7.24 MB` via `git pull` `release/stb/` + SQLite WAL + Embedded UI), `cloudflared`, Hermes Agent (`CuanMania_bot`), dan 9Router. **Tidak** menjalankan Python/Chromium/`gflow-cli`/FFmpeg. | 1 binary statis Rust, RAM & eMMC sangat ringan |
-| **Laptop Istri (Windows)** | **Worker** (`C:\affiliate-worker`): Gemini Web Pro (**`gemini-webapi`** via `uv`, tanpa F12) + render Google Flow (**`gflow-cli`** via `uv`) + `ffmpeg` + ekstensi **`shopee-collector/` v0.3.0** di Chrome harian. | Node.js LTS, FFmpeg, Google Chrome, `uv` + `gflow-cli`, folder `C:\affiliate-worker` |
+| **STB #1 (ARM64)** | Server utama (`studio-api` Rust `7.63 MB` via `git pull` `release/stb/` + SQLite WAL + Embedded UI), `cloudflared`, Hermes Agent (`CuanMania_bot`), dan 9Router. **Tidak** menjalankan Python/Chromium/`gflow-cli`/FFmpeg. | 1 binary statis Rust, RAM & eMMC sangat ringan |
+| **Laptop Istri (Windows)** | **Worker** (`C:\affiliate-worker`): Gemini Web Pro (**`gemini-webapi`** via `uv`, tanpa F12) + render Google Flow (**`gflow-cli`** via `uv`) + `ffmpeg` + ekstensi **`shopee-collector/` v0.3.2** di Chrome harian. | Node.js LTS, FFmpeg, Google Chrome, `uv` + `gflow-cli`, folder `C:\affiliate-worker` |
 | **HP / Browser User** | Akses dashboard lewat Cloudflare Tunnel untuk memantau antrean, klik *Jalankan Worker Browser*, dan melakukan QC. | Browser modern (responsif / PWA-friendly) |
 
 ## 4. Alur Utama End-to-End (Tanpa Approve #1 Manual)
@@ -57,9 +57,11 @@
 - Tombol kendali: **Jalankan Worker Browser**, **Hentikan Setelah Job Ini**, **Stop Paksa**, dan **Sudah Beres, Lanjutkan** (saat `PAUSED_AUTH`/`PAUSED_ERROR`).
 - Ringkasan jumlah antrean per status (`PENDING` keyword, `RENDERING`, `PENDING_QC`, `APPROVED`, `RESEARCH_INCOMPLETE`, `RENDER_FAILED`).
 
-### 5.2. Antrean Riset & Kata Kunci (Selesai UI & API; Adapter Live Pending)
+### 5.2. Antrean Riset, Pilih Produk Manual & Multi-Video (Selesai)
+- Auto-Sync dari `shopee-collector/` v0.3.2 mengisi tabel **`candidate_pool`** (tanpa auto-pick #1): hanya produk lolos filter ketat (**komisi ≥ 10%, `KOMISI XTRA`, terjual ≥ 100**, rating, ulasan, stok, anti-cooldown) yang muncul di kartu **Pilih Produk Lolos Filter** di tab **Riset**.
+- User **memilih sendiri** produk mana yang dibuatkan videonya, menentukan **jumlah video (`1–5`)** per produk, serta opsional mengisi **arahan skenario sendiri** per video (atau otomatis dibuat bervariasi oleh Gemini Web Pro).
 - Menerima kata kunci dari cronjob **Radar Affiliate (`6b6fd65052fe`)**, Telegram `CuanMania_bot`, atau tambah manual cadangan.
-- Konfigurasi **Auto-Pick** (ambang rating, ulasan minimum, komisi minimum, resolusi foto minimum, skor kebersihan foto, parameter Bayesian, bobot skor, dan kata/kategori terlarang).
+- Konfigurasi **Auto-Pick** (ambang rating, ulasan minimum, komisi minimum, `require_commission_xtra`, `min_sold_total`, resolusi foto minimum, skor kebersihan foto, parameter Bayesian, bobot skor, dan kata/kategori terlarang).
 
 ### 5.3. Meja QC (Layar Inti — Selesai)
 - Preview video 9:16 (720p) berdampingan dengan **foto asli toko terpilih**.
@@ -93,8 +95,8 @@
 - **Isolasi Laptop Istri:** Profil browser riset/Gemini terpisah di `C:\affiliate-worker\chrome_profile` dan sesi Google Flow terpisah di `C:\affiliate-worker\gflow_home` tanpa menyentuh Chrome harian istri. *(Untuk riset Shopee Affiliate ID, `shopee-collector/` v0.3.0 berjalan *read-only* di Chrome harian normal dengan **Auto-Sync background**: nol CAPTCHA, nol download JSON, deduplikasi `item_id`, filter keyword, dan otomatis mengirim kandidat + foto asli CDN ke `POST /api/worker/shopee-import`.)*
 
 ## 7. Kriteria Keberhasilan MVP
-1. **[TERCAPAI]** `studio-api` terkompilasi statis ke `aarch64-unknown-linux-musl` (`v0.2.0`, `7.24 MB` di `release/stb/`, limit upload `50 MB`, update STB via `git pull`) dan berjalan stabil di loopback STB #1.
-2. **[TERCAPAI]** Parser angka Indonesia (`rb`/`jt`), *weighted rating*, *velocity delta snapshot*, `POST /api/worker/shopee-import`, `performance_logs`, guard `ALREADY_QUEUED`, multi-ref `?image_id=`/`?slide=`, serta filter baru **komisi ≥ 10% + `KOMISI XTRA` + terjual ≥ 100** lulus seluruh `cargo test` (`18/18 passed`).
+1. **[TERCAPAI]** `studio-api` terkompilasi statis ke `aarch64-unknown-linux-musl` (`7.63 MB` di `release/stb/`, limit upload `50 MB`, update STB via `git pull`) dan berjalan stabil di loopback STB #1.
+2. **[TERCAPAI]** Parser angka Indonesia (`rb`/`jt`), *weighted rating*, *velocity delta snapshot*, `POST /api/worker/shopee-import` (`POOL_UPDATED`), **`candidate_pool` + bulk multi-video `POST /api/candidates/enqueue`**, `performance_logs`, guard `ALREADY_QUEUED`, multi-ref `?image_id=`/`?slide=`, serta filter baru **komisi ≥ 10% + `KOMISI XTRA` + terjual ≥ 100** lulus seluruh `cargo test` (`20/20 passed`).
 3. **[TERCAPAI]** Status worker berubah otomatis `OFFLINE` → `IDLE_STANDBY` (`Live`) saat `start-worker.bat` dijalankan di laptop istri.
-4. **[SEBAGIAN TERCAPAI]** Pipeline `hybrid` sudah jalan *live*, **`shopee-collector/` v0.3.0** (Auto-Sync) & **Milestone 5b (`gemini-webapi`, `WORKER_MODE=pro`)** sudah selesai dan lulus unit test. Tinggal uji login live `login-gemini.bat` dan implementasi **Milestone 4b** (`tiktok_affiliate.ts`).
+4. **[TERCAPAI — Shopee → Gemini → Flow LIVE]** Pipeline **Shopee Collector `v0.3.2` → Pilih Manual & Multi-Video → Gemini Helium PRO → Omni 1.2 Flash 12s `r2v` bisu natural Indonesia → Meja QC** terverifikasi berjalan mulus. Tinggal implementasi **Milestone 4b** (`tiktok_affiliate.ts`) bila nanti dibutuhkan.
 5. **[TERCAPAI]** Aksi `Approve`, `Regen`, dan `Reject` aman dari *double-tap* (`409 Conflict`).
