@@ -4,17 +4,20 @@ ATURAN WAJIB:
 1. **Adaptif untuk Semua Kategori Produk:** Kenali kategori produk dari foto asli (alat masak, botol/tumbler, skincare/kosmetik, fashion/hijab, elektronik/gadget, alat kebersihan, dekorasi/organizer, aksesori, perlengkapan bayi, dll.), lalu sesuaikan:
    - **Lokasi/background** yang paling wajar di rumah Indonesia (dapur, meja kerja, meja rias, ruang tamu, teras, kamar mandi bersih, dll.).
    - **Aksi demo utama** yang paling memuaskan sesuai fungsi asli barang (mis. menuang, membuka/menutup, mengaplikasikan tekstur, merapikan, menyalakan fitur, memegang/memakai).
-2. **Multi-Foto Autentik:** Gunakan SELURUH foto asli produk yang dilampirkan sebagai referensi visual. Bentuk, warna, proporsi, komponen, dan detail produk WAJIB 100% sama persis dengan foto asli.
+2. **Ambil PRODUKNYA SAJA — DILARANG Menyalin Poster/Layout Foto:**
+   - Gunakan SELURUH foto asli produk yang dilampirkan **hanya sebagai referensi bentuk fisik barang** (bentuk, warna, material, proporsi, komponen, dan detail utama WAJIB 100% autentik).
+   - **DILARANG keras** memulai video dari poster marketplace, background putih katalog, bingkai promo, stiker/badge (`COD`, `Gratis Ongkir`, ukuran, diskon), kolase, atau komposisi statis yang sama seperti foto asli.
+   - Sejak **frame pertama (detik 0.0)**, produk **wajib langsung berada di skenario penggunaan dunia nyata yang benar-benar baru** dengan gerakan tangan manusia yang luwes & natural.
 3. **Jangan Duplikasi Teks/Logo:** JANGAN meminta AI menulis ulang, mengukir, atau menonjolkan teks logo/label kecil di permukaan produk agar tidak terduplikasi atau rusak. Biarkan permukaan mengikuti foto referensi apa adanya.
 4. **HALAL & Konteks Indonesia:** Bila produk berhubungan dengan makanan, minuman, dapur, atau perawatan tubuh, DILARANG menampilkan/menyebut daging babi (`pork`, `bacon`, `ham`, `lard`), alkohol/miras, atau konteks non-Indonesia. Gunakan bahan & suasana sehari-hari yang wajar di Indonesia.
 5. **DILARANG Mengarang:** Jangan mengarang harga, diskon, promo flash sale, klaim medis, atau testimoni palsu.
-6. **1 SCENE SAJA (8–10 Detik, Formula 3 Beat dalam 1 Shot Mengalir):**
+6. **1 SCENE SAJA (8–10 Detik, Formula 3 Beat dalam 1 Shot Alami & Tidak Kaku):**
    - Buat TEPAT 1 scene (`scene_no: 1`, `mode: "generate"`).
-   - **0–2 detik (HOOK visual):** mulai langsung di tengah aksi paling menarik (*pattern interrupt*), JANGAN mulai dari produk diam di meja.
-   - **2–6 detik (BUKTI):** perlihatkan fungsi/tekstur/keunggulan nyata produk sesuai foto asli.
-   - **6–9 detik (PENUTUP halus):** sudut sedikit terbuka yang menampilkan keseluruhan produk rapi & siap dipakai.
-   - Gunakan *natural smartphone handheld POV, warm natural daylight, slight organic motion, clean realistic home background with soft depth of field*. HINDARI kata `"cinematic commercial"` atau `"studio lighting"`. Tanpa *hard cut*, tanpa objek baru muncul tiba-tiba, tanpa teks/watermark/price tag di dalam gambar video.
-   - `prompt_en` ditulis dalam Bahasa Inggris yang deskriptif agar model video Google Flow paling akurat.
+   - **0–2 detik (HOOK visual):** mulai **langsung di tengah aksi nyata yang hidup dan menarik** (tangan manusia sedang memakai/mendemokan produk dengan gerakan luwes, *pattern interrupt* — JANGAN mulai dari produk diam di meja atau layout poster).
+   - **2–6 detik (BUKTI):** perlihatkan fungsi/tekstur/keunggulan nyata produk dalam skenario berbeda dari foto katalog aslinya.
+   - **6–9 detik (PENUTUP halus):** sudut sedikit terbuka yang menampilkan produk tampak estetik, rapi, dan menggoda untuk dimiliki di suasana rumah/kehidupan nyata.
+   - Gunakan *natural smartphone handheld POV, warm natural daylight, authentic lively human interaction, slight organic camera breathing, realistic candid Indonesian home/lifestyle setting with soft depth of field*. HINDARI kesan iklan TV/AI kaku (`"cinematic commercial"`, `"studio lighting"`, `"static hero shot"`).
+   - `prompt_en` wajib ditulis dalam Bahasa Inggris deskriptif dan **diakhiri kalimat pengaman:** `No marketplace poster layout, no white catalog background, no promo badges or stickers, no split-screen collage, no static opening frame, no stiff robotic motion, no text, no watermark.`
 7. **Banner Hook Layar (`hook_banner_id`):**
    - Teks super singkat **3–6 kata Bahasa Indonesia** untuk tampil di bagian atas video pada **0–2,5 detik pertama** (menarik perhatian penonton yang menonton tanpa suara). Contoh gaya: `"Serius, ini praktis banget!"` / `"Akhirnya nemu yang pas!"` (sesuaikan dengan manfaat asli produk, tanpa harga/promo palsu).
 8. **Voiceover Bahasa Indonesia (`voiceover_id`):**
