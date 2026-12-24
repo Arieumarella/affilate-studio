@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import type { ClaimedJob } from '../api';
 import { loadPromptTemplate, type WorkerConfig } from '../config';
+import { serializeVoiceoverPayload } from '../tts';
 import { AuthRequiredError, type AdapterContext } from './types';
 
 const execFileAsync = promisify(execFile);
@@ -31,6 +32,7 @@ export interface ParsedGeminiScene {
 
 export interface ParsedGeminiOutput {
   scenes: ParsedGeminiScene[];
+  hook_banner_id: string;
   voiceover_id: string;
   caption_tiktok: string;
   hashtags_tiktok: string;
@@ -118,6 +120,7 @@ export function parseAndValidateGeminiJson(rawText: string): ParsedGeminiOutput 
 
   return {
     scenes,
+    hook_banner_id: String(obj.hook_banner_id || '').trim(),
     voiceover_id: String(obj.voiceover_id || '').trim(),
     caption_tiktok: captionTiktok,
     hashtags_tiktok: hashtagsTiktok || '#tiktokshop',
@@ -270,11 +273,15 @@ export class GeminiWebApiAdapter {
         console.log(
           `[gemini] Prompt OK (model=${String(envelope.model_used || 'default')}, scenes=${parsed.scenes.length})`,
         );
+        const packedVoiceover = serializeVoiceoverPayload({
+          voiceover_id: parsed.voiceover_id,
+          hook_banner_id: parsed.hook_banner_id,
+        });
         return {
           job_id: job.id,
           success: true,
           gemini_chat_url: String(envelope.url || 'https://gemini.google.com/app'),
-          voiceover_id: parsed.voiceover_id || undefined,
+          voiceover_id: packedVoiceover || undefined,
           caption_tiktok: parsed.caption_tiktok,
           hashtags_tiktok: parsed.hashtags_tiktok,
           caption_shopee: parsed.caption_shopee,

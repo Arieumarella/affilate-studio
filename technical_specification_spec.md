@@ -177,7 +177,7 @@ Hasil verifikasi *live* pada akun `flow.google.com`:
   - `GFLOW_RENDER_MODE=r2v` *(default `r2v` multi-foto referensi asli; opsi `i2v`)*
   - `GFLOW_MAX_REFS=3` *(maks foto asli ke Gemini & Flow `r2v`: `veo-lite` maks `3`, `omni-flash` maks `7`)*
   - `GFLOW_DURATION=` *(kosong = default Flow ~8s; opsional `8`/`10` bila model akun mendukung)*
-  - `ENABLE_ID_VOICEOVER=1`, `ID_VOICEOVER_VOICE=id-ID-GadisNeural`, `ID_VOICEOVER_BIN=uv`
+  - `ENABLE_ID_VOICEOVER=1`, `ID_VOICEOVER_VOICE=id-ID-GadisNeural`, `ID_VOICEOVER_RATE=+14%`, `ID_VOICEOVER_BIN=uv`, `BGM_DIR=C:\affiliate-worker\bgm`, `BGM_VOLUME=0.08`
   - `GFLOW_MAX_CREDITS=20` *(opsional, batas aman kredit per scene)*
   - `GFLOW_BROWSER_VISIBILITY=auto` *(untuk `i2v`)*
   - `GFLOW_EXTEND_VISIBILITY=headed` *(default di kode; wajib `headed` untuk `extend` di `flow.google.com`)*

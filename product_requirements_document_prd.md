@@ -34,11 +34,11 @@
        -> Auto-Pick Foto terbersih (fallback ke toko #2 jika foto #1 buruk)
 [3. Worker Laptop Istri — Produksi Video Otomatis]
      • Gemini Web Pro via `gemini-webapi` 2.1.1 (Milestone 5b — SELESAI & VERIFIED PRO `gemini-helium`)
-       -> kirim hingga 3 foto asli produk sekaligus + aturan HALAL Indonesia
-       -> output 1 scene 8–10 detik (hook kuat, continuous shot) + `voiceover_id` + caption TikTok/Shopee terpisah
+       -> kirim hingga 3 foto asli produk sekaligus (adaptif semua kategori + HALAL bila relevan)
+       -> output 1 scene 8–10 detik (UGC handheld 3 beat `0–2s/2–6s/6–9s`) + `hook_banner_id` + `voiceover_id` + caption TikTok/Shopee terpisah
      • Google Flow via `gflow-cli` (SELESAI & LIVE-VERIFIED)
        -> default `gflow video r2v` multi-foto referensi (hingga 3 foto untuk `veo-lite`, fallback 1× ke `i2v`)
-       -> FFmpeg + `edge-tts` gratis (voiceover + subtitle Bahasa Indonesia) -> preview 720p (+faststart) -> upload STB
+       -> FFmpeg ASS + `edge-tts` gratis (banner hook kuning 0–2.6s, subtitle pill, VO `+14%`, BGM opsional `8%`) -> preview 720p -> upload STB
 [4. Meja QC — Satu-Satunya Gerbang Review User]  (SELESAI)
      Tampil berdampingan: preview video 9:16 + foto asli terpilih + toko +
      rating/ulasan + velocity + komisi + product_url + affiliate_url.

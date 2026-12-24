@@ -32,10 +32,13 @@ export interface WorkerConfig {
   gflowBrowserVisibility: 'auto' | 'headed' | 'headless';
   gflowExtendVisibility: 'auto' | 'headed' | 'headless';
   gflowTimeoutMs: number;
-  // Indonesian TTS voiceover + FFmpeg subtitle burn-in (gratis via edge-tts)
+  // Indonesian TTS voiceover + FFmpeg styled subtitle/hook banner + optional BGM
   enableIdVoiceover: boolean;
   idVoiceoverVoice: string;
+  idVoiceoverRate: string;
   idVoiceoverBin: string;
+  bgmDir: string;
+  bgmVolume: number;
   // gemini-webapi settings (Gemini Web Pro, zero-F12 cookies via login-gemini.bat)
   geminiBridgeBin: string;
   geminiModel: string;
@@ -129,6 +132,8 @@ export function loadConfig(): WorkerConfig {
   const gflowDuration = (process.env.GFLOW_DURATION || '').trim();
   const voRaw = (process.env.ENABLE_ID_VOICEOVER || '1').trim().toLowerCase();
   const enableIdVoiceover = voRaw !== '0' && voRaw !== 'false' && voRaw !== 'no';
+  const bgmVolRaw = Number.parseFloat(process.env.BGM_VOLUME || '0.08');
+  const bgmVolume = Number.isFinite(bgmVolRaw) ? Math.min(0.5, Math.max(0, bgmVolRaw)) : 0.08;
 
   return {
     studioApiUrl,
@@ -168,7 +173,10 @@ export function loadConfig(): WorkerConfig {
     gflowTimeoutMs,
     enableIdVoiceover,
     idVoiceoverVoice: (process.env.ID_VOICEOVER_VOICE || 'id-ID-GadisNeural').trim(),
+    idVoiceoverRate: (process.env.ID_VOICEOVER_RATE || '+14%').trim(),
     idVoiceoverBin: (process.env.ID_VOICEOVER_BIN || 'uv').trim(),
+    bgmDir: (process.env.BGM_DIR || '').trim() || path.join(rootDir, 'bgm'),
+    bgmVolume,
     geminiBridgeBin: (process.env.GEMINI_BRIDGE_BIN || 'uv').trim(),
     geminiModel: (process.env.GEMINI_MODEL || 'gemini-helium').trim(),
     geminiCookiesFile:

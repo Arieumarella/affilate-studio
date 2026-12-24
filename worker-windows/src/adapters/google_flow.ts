@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import type { ClaimedJob } from '../api';
 import type { WorkerConfig } from '../config';
 import { concatClips, generateThumbnail, renderPreview720p } from '../media';
-import { applyIndonesianVoiceoverAndSubtitles } from '../tts';
+import { applyIndonesianVoiceoverAndSubtitles, parseVoiceoverPayload } from '../tts';
 import { AuthRequiredError, type AdapterContext } from './types';
 
 const execFileAsync = promisify(execFile);
@@ -604,20 +604,26 @@ export class GoogleFlowCliAdapter {
     await concatClips(clipPathsToConcat, combinedRawPath, ctx.config.ffmpegPath);
 
     let videoForPreview = combinedRawPath;
-    const voiceoverText = (itemCtx.storyboard_input || '').trim();
-    if (ctx.config.enableIdVoiceover && voiceoverText) {
+    const voPayload = parseVoiceoverPayload(itemCtx.storyboard_input);
+    if (ctx.config.enableIdVoiceover && (voPayload.voiceover_id || voPayload.hook_banner_id)) {
       const voicedPath = path.join(workDir, `voiced_job_${job.id}.mp4`);
       const voRes = await applyIndonesianVoiceoverAndSubtitles({
         inputVideo: combinedRawPath,
         outputVideo: voicedPath,
-        text: voiceoverText,
+        text: voPayload.voiceover_id,
+        hookBanner: voPayload.hook_banner_id,
         voice: ctx.config.idVoiceoverVoice || 'id-ID-GadisNeural',
+        rate: ctx.config.idVoiceoverRate || '+14%',
         ttsBin: ctx.config.idVoiceoverBin || 'uv',
         ffmpegPath: ctx.config.ffmpegPath,
         workDir,
+        bgmDir: ctx.config.bgmDir,
+        bgmVolume: ctx.config.bgmVolume,
       });
       if (voRes.applied) {
-        console.log(`[tts] Voiceover & subtitle Bahasa Indonesia berhasil ditempel.`);
+        console.log(
+          `[tts] Voiceover, hook banner & subtitle ID berhasil ditempel${voRes.usedBgm ? ' (+ BGM)' : ''}.`,
+        );
         videoForPreview = voicedPath;
       } else {
         console.warn(
