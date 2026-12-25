@@ -69,6 +69,18 @@ export function extractJsonObject(rawText: string): Record<string, unknown> | nu
     const val = JSON.parse(cleaned);
     return val && typeof val === 'object' && !Array.isArray(val) ? val : null;
   } catch {
+    // Prefer the last standalone JSON line (handles log lines containing `{...}` before JSON output).
+    const lines = cleaned.split(/\r?\n/);
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i].trim();
+      if (!line.startsWith('{') || !line.endsWith('}')) continue;
+      try {
+        const val = JSON.parse(line);
+        if (val && typeof val === 'object' && !Array.isArray(val)) return val;
+      } catch {
+        // continue scanning
+      }
+    }
     const start = cleaned.indexOf('{');
     const end = cleaned.lastIndexOf('}');
     if (start >= 0 && end > start) {

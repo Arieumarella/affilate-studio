@@ -1474,9 +1474,10 @@ pub async fn worker_complete(
                     }
                 } else if job_type == "flow_render" || job_type == "gemini_prompt" {
                     if let Some(item_id) = content_item_id {
+                        let short_reason: String = err_msg.chars().take(300).collect();
                         tx.execute(
-                            "UPDATE content_items SET status = 'RENDER_FAILED', updated_at = datetime('now') WHERE id = ?1",
-                            [item_id],
+                            "UPDATE content_items SET status = 'RENDER_FAILED', reject_reason = ?1, updated_at = datetime('now') WHERE id = ?2",
+                            rusqlite::params![short_reason, item_id],
                         )?;
                     }
                 }
