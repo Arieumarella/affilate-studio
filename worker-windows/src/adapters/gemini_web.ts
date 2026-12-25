@@ -85,12 +85,15 @@ export function extractJsonObject(rawText: string): Record<string, unknown> | nu
 
 /**
  * Strips audio/music/speech trigger words from prompt_en because Google Flow's
- * PUBLIC_ERROR_AUDIO_FILTERED triggers even on negations like "no audio" or "no music".
+ * PUBLIC_ERROR_AUDIO_FILTERED triggers even on negations like "no audio" or "no music",
+ * or on subtle vocal/ambient cues.
  */
 export function stripAudioTriggerWords(promptEn: string): string {
+  const words =
+    '(?:audio|sound|sounds|noise|noises|speech|spoken|voiceover|voice-over|voice|voices|talking|talk|speaking|speak|singing|sing|song|songs|lyrics|music|musical|melody|hum|humming|whisper|whispering|chatting|conversation|dialogue|narration|narrator|laughing|laughter|cheering|applause|clapping|ambient|room\\s+tone|background\\s+noise|microphone|podcast|radio)';
   return promptEn
-    .replace(/\b(?:no|without)\s+(?:background\s+)?(?:audio|sound|sounds|speech|voiceover|voice-over|voice|talking|singing|music)\b,?\s*/gi, '')
-    .replace(/\b(?:audio|sound|sounds|speech|voiceover|voice-over|voice|talking|singing|music)\b/gi, '')
+    .replace(new RegExp(`\\b(?:no|without|zero|free\\s+of)\\s+(?:background\\s+)?${words}\\b,?\\s*`, 'gi'), '')
+    .replace(new RegExp(`\\b${words}\\b`, 'gi'), '')
     .replace(/\s+([,.;])/g, '$1')
     .replace(/,\s*,+/g, ',')
     .replace(/\s{2,}/g, ' ')

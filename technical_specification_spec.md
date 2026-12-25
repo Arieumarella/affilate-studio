@@ -204,7 +204,7 @@ Hasil verifikasi *live* pada akun `flow.google.com`:
   - Pada akun Omni (`macaron_cookie_extend_4s`, ~12 kredit/segmen), klip tumbuh ***in-place*** pada `media_id` yang sama (`grewInPlace` → `concatClips` hanya menyalin file terakhir).
   - Parser JSON mendukung NDJSON bersarang (`error` / `problem`) dari `gflow` v0.120.0.
   - **Retry aman:** jeda `6s` sebelum membuka editor `extend`; auto-retry maks `3×` (backoff `10s`) **khusus** bila error menyebut `"nothing was clicked or submitted"` (mis. `Zzl0ze` 30s timeout — 0 kredit).
-  - **Guard biaya:** selain kasus aman di atas, `charged === "maybe"` / `next_action === "reconcile"` berhenti dengan `[NO_RETRY]` + detail error mentah.
+  - **Guard biaya & audio filter:** `google_flow.ts` selalu menjalankan `stripAudioTriggerWords` sebelum submit (termasuk item lama/retry) dan melakukan auto-retry `1×` dengan prompt visual yang disederhanakan khusus untuk `PUBLIC_ERROR_AUDIO_FILTERED` (`code 3`, dapat dimatikan via `GFLOW_RETRY_AUDIO_FILTER=0`). Untuk kasus selain itu, `charged === "maybe"` / `next_action === "reconcile"` tetap berhenti dengan `[NO_RETRY]` + detail error mentah. *(Tips akun Flow: aktifkan **`Return silent videos`** di Pengaturan proyek `flow.google.com` ikon gerigi kanan atas.)*
   - **Auth mapping:** `exit_code === 3` atau `next_action === "reauth"` (`exit_code === 2`) → `AuthRequiredError` (`PAUSED_AUTH`).
 
 ## 6. Integrasi Gemini Web Pro via `gemini-webapi` (`worker-windows/src/adapters/gemini_web.ts`)

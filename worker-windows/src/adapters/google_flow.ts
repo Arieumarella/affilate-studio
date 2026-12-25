@@ -7,6 +7,7 @@ import type { WorkerConfig } from '../config';
 import { concatClips, generateThumbnail, renderPreview720p } from '../media';
 import { applyIndonesianVoiceoverAndSubtitles, parseVoiceoverPayload } from '../tts';
 import { AuthRequiredError, type AdapterContext } from './types';
+import { stripAudioTriggerWords } from './gemini_web';
 
 const execFileAsync = promisify(execFile);
 
@@ -188,6 +189,30 @@ function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function isAudioFilteredError(res: GflowRunResult): boolean {
+  const raw = [
+    res.parsed?.problem?.detail,
+    res.parsed?.error?.detail,
+    res.parsed?.error_message,
+    res.parsed?.failure_reasons?.join(' '),
+    res.stderr,
+    res.stdout,
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toUpperCase();
+  return raw.includes('PUBLIC_ERROR_AUDIO_FILTERED');
+}
+
+function buildAudioSafeFallbackPrompt(prompt: string): string {
+  const cleaned = stripAudioTriggerWords(prompt)
+    .replace(/\b(happy|happily|smiling|excited|excitedly|warmly|enthusiastic|laugh|smile|mouth|lips|open\s+mouth)\b/gi, '')
+    .replace(/\s+([,.;])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return `${cleaned} Calm still hands showing the product clearly in natural daylight.`;
+}
+
 function assertGflowSuccess(res: GflowRunResult, label: string): GflowCommandOutput {
   const parsed = res.parsed;
   const nestedError = parsed?.error;
@@ -218,7 +243,7 @@ function assertGflowSuccess(res: GflowRunResult, label: string): GflowCommandOut
       '';
     const shortDetail = detail.length > 600 ? detail.slice(-600) : detail;
     const audioHint = detail.toUpperCase().includes('PUBLIC_ERROR_AUDIO_FILTERED')
-      ? ' Tip: filter audio Flow terpicu (hapus kata speech/voice/music/audio/talking di prompt lalu Regen).'
+      ? ' Tip: ini false-positive filter audio server Google Flow (code 3). Aktifkan "Return silent videos" di Pengaturan proyek flow.google.com (ikon gerigi kanan atas) atau coba ulang / ganti GFLOW_MODEL=veo-lite.'
       : '';
     throw new Error(
       `[NO_RETRY] ${label} timeout/ambigu di Google Flow (charged=maybe, operation_id=${op}).${shortDetail ? ` Detail: ${shortDetail}` : ''}${audioHint} Cek riwayat Flow dulu agar kredit tidak terpotong dua kali.`,
@@ -432,9 +457,17 @@ export class GoogleFlowCliAdapter {
         continue;
       }
 
-      const prompt = (sc.prompt_en || '').trim();
-      if (!prompt) {
+      const rawPrompt = (sc.prompt_en || '').trim();
+      if (!rawPrompt) {
         throw new Error(`Scene ${sc.scene_no} item #${itemId} tidak punya prompt_en.`);
+      }
+      // Always sanitize right before sending to Flow (covers older/retried DB items too).
+      let prompt = stripAudioTriggerWords(rawPrompt);
+      if (prompt !== rawPrompt) {
+        console.log(`[gflow] Sanitasi kata pemicu filter audio pada Scene ${sc.scene_no}.`);
+      }
+      if (!prompt) {
+        prompt = rawPrompt;
       }
 
       // Remove stale output from prior attempts so existsSync always verifies fresh output.
@@ -471,6 +504,8 @@ export class GoogleFlowCliAdapter {
         const maxAttempts = 3;
         let res: GflowRunResult | null = null;
         let fellBackToI2v = false;
+        let audioFilteredRetried = false;
+        const allowAudioRetry = (process.env.GFLOW_RETRY_AUDIO_FILTER ?? '1').trim() !== '0';
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           if (ctx.shouldStopNow()) {
             throw new Error('Dihentikan paksa oleh user saat render Google Flow.');
@@ -525,6 +560,40 @@ export class GoogleFlowCliAdapter {
               cfg: ctx.config,
               projectId,
             });
+            continue;
+          }
+
+          if (
+            allowAudioRetry &&
+            !audioFilteredRetried &&
+            attempt < maxAttempts &&
+            res.exitCode !== 3 &&
+            isAudioFilteredError(res)
+          ) {
+            audioFilteredRetried = true;
+            const safePrompt = buildAudioSafeFallbackPrompt(prompt);
+            console.warn(
+              `[gflow] Flow menolak track audio (PUBLIC_ERROR_AUDIO_FILTERED, false-positive code 3). Coba ulang 1× otomatis dengan prompt visual murni yang disederhanakan...`,
+            );
+            args =
+              useR2v && !fellBackToI2v
+                ? buildR2vArgs({
+                    refImagePaths,
+                    prompt: safePrompt,
+                    outFile: clipPath,
+                    cfg: ctx.config,
+                    projectId,
+                  })
+                : buildI2vArgs({
+                    refImagePath,
+                    prompt: safePrompt,
+                    outFile: clipPath,
+                    cfg: ctx.config,
+                    projectId,
+                  });
+            if (this.retryDelayMs > 0) {
+              await sleepMs(Math.min(this.retryDelayMs, 5000));
+            }
             continue;
           }
 
