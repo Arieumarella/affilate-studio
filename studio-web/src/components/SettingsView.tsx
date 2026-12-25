@@ -103,6 +103,14 @@ export function SettingsView({
       setFormError('Komisi Minimum (%) harus di antara 0 sampai 100.');
       return;
     }
+    if (parsed.min_sold_total < 0 || parsed.min_review_count < 0) {
+      setFormError('Minimal Terjual dan Ulasan tidak boleh negatif.');
+      return;
+    }
+    if (parsed.min_photo_short_side < 1) {
+      setFormError('Sisi Terpendek Foto minimal 1 px.');
+      return;
+    }
     if (parsed.min_product_rating < 0 || parsed.min_product_rating > 5) {
       setFormError('Rating Produk Minimum harus di antara 0 sampai 5.');
       return;
@@ -126,7 +134,7 @@ export function SettingsView({
         min_product_rating: parsed.min_product_rating,
         min_shop_rating: parsed.min_shop_rating,
         min_review_count: Math.max(0, Math.round(parsed.min_review_count)),
-        min_photo_short_side: Math.max(0, Math.round(parsed.min_photo_short_side)),
+        min_photo_short_side: Math.max(1, Math.round(parsed.min_photo_short_side)),
         min_photo_quality: parsed.min_photo_quality,
         bayesian_m: parsed.bayesian_m,
         bayesian_c: parsed.bayesian_c,
@@ -137,6 +145,10 @@ export function SettingsView({
         forbidden_keywords,
       });
       setDirty(false);
+    } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : 'Gagal menyimpan pengaturan Auto-Pick.',
+      );
     } finally {
       setSaving(false);
     }

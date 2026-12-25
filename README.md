@@ -17,7 +17,7 @@ Internal single-user web app to automate short vertical (9:16) affiliate video w
 | **6** | Packaging (`deploy/build-stb-arm64.ps1` → `release/stb/` `7.69 MB` via `git pull`, `deploy/pack-worker-zip.ps1`, `systemd`) | **Done** (binary ARM64 terbaru di `release/stb/`, Worker ZIP bersih) |
 
 ## Architecture (3 Devices)
-- **STB #1 (ARM64):** Single static Rust binary `studio-api` (`7.69 MB`, SHA256 `d6c96cae...` in `release/stb/`, Axum + SQLite WAL + embedded UI) bound to loopback (`127.0.0.1:<PORT>`, deployed on `8788`, template default `8787`) behind Cloudflare Tunnel (`cloudflared`). Update via `git pull` (no manual GitHub Release upload).
+- **STB #1 (ARM64):** Single static Rust binary `studio-api` (`7.69 MB`, SHA256 `b636eae5...` in `release/stb/`, Axum + SQLite WAL + embedded UI) bound to loopback (`127.0.0.1:<PORT>`, deployed on `8788`, template default `8787`) behind Cloudflare Tunnel (`cloudflared`). Update via `git pull` (no manual GitHub Release upload).
 - **Windows Worker Laptop (`C:\affiliate-worker`):** `worker-windows/` (`node dist\daemon.js`), **`gemini-webapi`** via `uv` (`scripts/gemini_bridge.py`, zero-F12 login `login-gemini.bat`), **`gflow-cli` v0.120.0** (via `uv`), FFmpeg preview encoder, isolated profiles (`chrome_profile` & `gflow_home`). Supports **`WORKER_MODE=hybrid`** (mock riset/Gemini + real Flow) and **`WORKER_MODE=pro`** (mock riset / Shopee Auto-Sync + **real Gemini Web Pro** + **real Google Flow**).
 - **Phone / Browser:** Responsive dashboard & Meja QC (`Approve` / `Regen` / `Reject`).
 
