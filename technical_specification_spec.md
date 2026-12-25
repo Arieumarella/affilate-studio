@@ -112,7 +112,7 @@ affilate-studio/
 │   ├── login-sekali.bat         # login browser terisolasi (TikTok/Shopee/Gemini)
 │   ├── capture-sekali.bat       # dev tool sementara: jalankan `node dist\capture.js`
 │   └── tes-chrome-biasa.bat     # diagnostik sementara: uji CAPTCHA Shopee di Chrome manual
-├── shopee-collector/            # Ekstensi Chrome MV3 v0.3.0 (read-only, Auto-Sync, tanpa CDP/Playwright/build)
+├── shopee-collector/            # Ekstensi Chrome MV3 v0.3.2 (read-only, Auto-Sync, tanpa CDP/Playwright/build)
 │   ├── manifest.json            # MAIN world hook + background service worker + host_permissions https://*/*
 │   ├── interceptor.js           # Read-only observer khusus /api/v3/offer/product/list & /api/v3/offer/product
 │   ├── parser.js                # Normalisasi field Shopee (price/100000, komisi %, nominal, badge, 6 URL CDN foto), merge & dedup item_id
@@ -120,6 +120,12 @@ affilate-studio/
 │   ├── content.js               # Buffer chrome.storage.local + debounce Auto-Sync 2.5s per keyword
 │   ├── popup.html               # UI ringkas: counter, filter keyword, Top 6, setting Auto-Sync, Kirim/JSON/Reset
 │   └── popup.js                 # Kendali filter keyword, status sync terakhir, & trigger kirim manual
+├── tiktok-collector/            # Ekstensi Chrome MV3 v0.1.0 (read-only discovery untuk TikTok Shop / Tokopedia Affiliate ID)
+│   ├── manifest.json            # Match affiliate-id.tokopedia.com, affiliate.tiktok.com, seller-id/shop-id.tokopedia.com
+│   ├── interceptor.js           # Read-only observer JSON produk (skip auth/cookie/telemetry)
+│   ├── content.js               # Buffer chrome.storage.local dengan deduplikasi & batas 4 MB
+│   ├── popup.html               # UI ringkas: counter, ukuran, daftar endpoint, Download JSON, Reset
+│   └── popup.js                 # Export tiktok-affiliate-capture-*.json untuk pembuatan parser Auto-Sync
 └── deploy/
     ├── README.md
     ├── build-stb-arm64.ps1      # build studio-web + cargo zigbuild ARM64 musl
