@@ -21,6 +21,7 @@ chrome_profile/
 gflow_home/
 raw_videos/
 debug_artifacts/
+android-helper/captures/
 worker.lock
 
 # Nested third-party repo (install via `uv tool install gflow-cli` on worker)

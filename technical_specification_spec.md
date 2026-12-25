@@ -120,12 +120,18 @@ affilate-studio/
 │   ├── content.js               # Buffer chrome.storage.local + debounce Auto-Sync 2.5s per keyword
 │   ├── popup.html               # UI ringkas: counter, filter keyword, Top 6, setting Auto-Sync, Kirim/JSON/Reset
 │   └── popup.js                 # Kendali filter keyword, status sync terakhir, & trigger kirim manual
-├── tiktok-collector/            # Ekstensi Chrome MV3 v0.1.0 (read-only discovery untuk TikTok Shop / Tokopedia Affiliate ID)
+├── tiktok-collector/            # Ekstensi Chrome MV3 v0.1.0 (opsional / referensi; web TikTok ID mengarah ke Seller Center)
 │   ├── manifest.json            # Match affiliate-id.tokopedia.com, affiliate.tiktok.com, seller-id/shop-id.tokopedia.com
 │   ├── interceptor.js           # Read-only observer JSON produk (skip auth/cookie/telemetry)
 │   ├── content.js               # Buffer chrome.storage.local dengan deduplikasi & batas 4 MB
 │   ├── popup.html               # UI ringkas: counter, ukuran, daftar endpoint, Download JSON, Reset
-│   └── popup.js                 # Export tiktok-affiliate-capture-*.json untuk pembuatan parser Auto-Sync
+│   └── popup.js                 # Export tiktok-affiliate-capture-*.json
+├── android-helper/              # Helper ADB ringan (MuMu Player / HP Android fisik) untuk TikTok Shop Kreator
+│   ├── common.mjs               # Auto-cari adb.exe (PATH / Android SDK / MuMu) + auto-connect port + deteksi CAPTCHA
+│   ├── capture-tiktok.mjs       # Read-only screenshot PNG + uiautomator dump XML (list & detail)
+│   ├── capture-tiktok.bat       # Launcher 1-klik discovery layout TikTok
+│   ├── push-to-device.mjs       # adb push video Approved ke /sdcard/DCIM/AffiliateStudio + media scan
+│   └── README.md                # Panduan singkat pemakaian & batasan aman
 └── deploy/
     ├── README.md
     ├── build-stb-arm64.ps1      # build studio-web + cargo zigbuild ARM64 musl
