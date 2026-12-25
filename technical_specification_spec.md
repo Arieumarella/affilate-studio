@@ -22,7 +22,7 @@
                              │ (Pull / Heartbeat tiap 4 detik, tetap hidup saat render panjang)
                   [Laptop Istri (Windows) — C:\affiliate-worker]
                   ├── dist\daemon.js (Node.js LTS, WORKER_MODE=mock|hybrid|pro|live)
-                  ├── shopee-collector v0.3.3 (Chrome harian normal, read-only Auto-Sync ke candidate_pool)
+                  ├── shopee-collector v0.3.4 (Chrome harian normal, read-only Auto-Sync ke candidate_pool)
                   ├── gemini-webapi (via uv, scripts/gemini_bridge.py, cookie tanpa F12 via login-gemini.bat)
                   │    └── Prompt & Photo Vision: Gemini Web Pro (foto asli + JSON scene/caption terpisah)
                   ├── gflow-cli v0.120.0 (via uv, GFLOW_CLI_HOME=C:\affiliate-worker\gflow_home)

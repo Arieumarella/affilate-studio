@@ -139,14 +139,24 @@
 
   function mergeProduct(existing, incoming) {
     if (!existing) return incoming;
+    const prevPct = Number(existing.commission_pct || 0);
+    const nextPct = Number(incoming.commission_pct || 0);
+    const maxSold = (a, b) =>
+      a == null && b == null ? null : Math.max(Number(a || 0), Number(b || 0));
     return {
       ...existing,
       ...incoming,
       // Preserve richer fields gathered from either list or detail response.
       affiliate_url: incoming.affiliate_url || existing.affiliate_url,
-      commission_pct: Math.max(existing.commission_pct || 0, incoming.commission_pct || 0),
-      commission_snapshot: incoming.commission_snapshot ?? existing.commission_snapshot,
+      commission_pct: Math.max(prevPct, nextPct),
+      commission_snapshot:
+        nextPct >= prevPct && incoming.commission_snapshot != null
+          ? incoming.commission_snapshot
+          : existing.commission_snapshot ?? incoming.commission_snapshot,
       commission_xtra: Boolean(existing.commission_xtra || incoming.commission_xtra),
+      sold_total: maxSold(existing.sold_total, incoming.sold_total),
+      sold_30d: maxSold(existing.sold_30d, incoming.sold_30d),
+      review_count: Math.max(Number(existing.review_count || 0), Number(incoming.review_count || 0)),
       rank_position: existing.rank_position ?? incoming.rank_position,
       source_keyword: existing.source_keyword || incoming.source_keyword,
       affiliate_promoted_last_7days:
