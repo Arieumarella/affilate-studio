@@ -300,8 +300,18 @@ async function runDaemon(): Promise<void> {
         state.stopNow ||
         (state.status === 'RUNNING' && state.batchRemaining <= 0)
       ) {
+        if (state.stopNow) {
+          console.log('[worker] Dihentikan oleh perintah STOP_NOW. Kembali ke IDLE_STANDBY.');
+        } else if (state.stopGraceful) {
+          console.log('[worker] Berhenti rapi (STOP_GRACEFUL). Kembali ke IDLE_STANDBY.');
+        } else if (state.batchTotal > 0) {
+          console.log(
+            `[worker] Batas batch (${state.batchTotal}/${state.batchTotal} job) tercapai — kembali ke IDLE_STANDBY.`,
+          );
+        }
         state.stopGraceful = false;
         state.stopNow = false;
+        state.batchTotal = 0;
         state.batchRemaining = 0;
         state.status = 'IDLE_STANDBY';
       }

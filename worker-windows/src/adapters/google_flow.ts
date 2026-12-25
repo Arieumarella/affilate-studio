@@ -144,12 +144,22 @@ export async function defaultGflowRunner(
   } catch (err) {
     const e = err as {
       code?: number | string;
+      killed?: boolean;
+      signal?: string;
       stdout?: string;
       stderr?: string;
       message?: string;
     };
     const stdout = typeof e.stdout === 'string' ? e.stdout : '';
-    const stderr = typeof e.stderr === 'string' ? e.stderr : e.message || '';
+    const rawStderr = typeof e.stderr === 'string' ? e.stderr : '';
+    const fallbackMsg = [
+      e.killed ? `killed(signal=${e.signal || 'timeout'})` : '',
+      typeof e.code === 'string' ? `code=${e.code}` : '',
+      e.message || '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
+    const stderr = rawStderr.trim() ? rawStderr : fallbackMsg;
     const exitCode = typeof e.code === 'number' ? e.code : 1;
     return {
       exitCode,

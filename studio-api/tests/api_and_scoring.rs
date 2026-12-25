@@ -1689,3 +1689,79 @@ async fn test_retry_action_requeues_failed_item_smartly() {
 
     let _ = std::fs::remove_dir_all(&media_dir);
 }
+
+#[tokio::test]
+async fn test_stale_locked_jobs_auto_recover_safely() {
+    let media_dir = temp_media_dir("stale_locks");
+    let state = test_state(media_dir.clone());
+    let app = build_router(state.clone());
+
+    let (gem_job, flow_job, flow_item): (i64, i64, i64) = state
+        .db
+        .with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO products (fingerprint, source, title) VALUES ('fp-sl', 'shopee', 'Produk Stale')",
+                [],
+            )?;
+            let pid = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status) VALUES (?1, 'DRAFTED')",
+                [pid],
+            )?;
+            let i_gem = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO content_items (product_id, status) VALUES (?1, 'RENDERING')",
+                [pid],
+            )?;
+            let i_flow = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO worker_jobs (content_item_id, job_type, status, locked_at)
+                 VALUES (?1, 'gemini_prompt', 'LOCKED', datetime('now', '-20 minutes'))",
+                [i_gem],
+            )?;
+            let j_gem = conn.last_insert_rowid();
+            conn.execute(
+                "INSERT INTO worker_jobs (content_item_id, job_type, status, locked_at)
+                 VALUES (?1, 'flow_render', 'LOCKED', datetime('now', '-30 minutes'))",
+                [i_flow],
+            )?;
+            let j_flow = conn.last_insert_rowid();
+            Ok((j_gem, j_flow, i_flow))
+        })
+        .await
+        .unwrap();
+
+    // Claim auto-unlocks stale gemini_prompt and marks stale flow_render FAILED (never auto-retries Flow!)
+    let (st, claim) = send_json(
+        &app,
+        Method::POST,
+        "/api/worker/claim",
+        Some(WORKER_TOKEN),
+        Some(json!({ "worker_id": "default" })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(claim["job"]["id"], gem_job);
+
+    let (flow_job_status, flow_item_status): (String, String) = state
+        .db
+        .with_conn(move |conn| {
+            let js: String = conn.query_row(
+                "SELECT status FROM worker_jobs WHERE id = ?1",
+                [flow_job],
+                |r| r.get(0),
+            )?;
+            let is: String = conn.query_row(
+                "SELECT status FROM content_items WHERE id = ?1",
+                [flow_item],
+                |r| r.get(0),
+            )?;
+            Ok((js, is))
+        })
+        .await
+        .unwrap();
+    assert_eq!(flow_job_status, "FAILED");
+    assert_eq!(flow_item_status, "RENDER_FAILED");
+
+    let _ = std::fs::remove_dir_all(&media_dir);
+}

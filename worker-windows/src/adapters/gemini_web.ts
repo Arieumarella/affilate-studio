@@ -83,6 +83,20 @@ export function extractJsonObject(rawText: string): Record<string, unknown> | nu
   }
 }
 
+/**
+ * Strips audio/music/speech trigger words from prompt_en because Google Flow's
+ * PUBLIC_ERROR_AUDIO_FILTERED triggers even on negations like "no audio" or "no music".
+ */
+export function stripAudioTriggerWords(promptEn: string): string {
+  return promptEn
+    .replace(/\b(?:no|without)\s+(?:background\s+)?(?:audio|sound|sounds|speech|voiceover|voice-over|voice|talking|singing|music)\b,?\s*/gi, '')
+    .replace(/\b(?:audio|sound|sounds|speech|voiceover|voice-over|voice|talking|singing|music)\b/gi, '')
+    .replace(/\s+([,.;])/g, '$1')
+    .replace(/,\s*,+/g, ',')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 export function parseAndValidateGeminiJson(rawText: string): ParsedGeminiOutput {
   if (/ATURAN WAJIB:/i.test(rawText) && /DATA PRODUK:/i.test(rawText)) {
     throw new Error('Gemini mengulang teks prompt (echo), bukan JSON hasil.');
@@ -111,9 +125,13 @@ export function parseAndValidateGeminiJson(rawText: string): ParsedGeminiOutput 
   const scenes: ParsedGeminiScene[] = rawScenes.map((entry, idx) => {
     const sc = (entry || {}) as Record<string, unknown>;
     const sceneNo = Number(sc.scene_no) || idx + 1;
-    const promptEn = String(sc.prompt_en || '').trim();
-    if (isPlaceholder(promptEn)) {
+    const rawPromptEn = String(sc.prompt_en || '').trim();
+    if (isPlaceholder(rawPromptEn)) {
       throw new Error(`Scene ${sceneNo} dari Gemini tidak memiliki prompt_en asli.`);
+    }
+    const promptEn = stripAudioTriggerWords(rawPromptEn);
+    if (!promptEn) {
+      throw new Error(`Scene ${sceneNo} prompt_en kosong setelah sanitasi.`);
     }
     return {
       scene_no: sceneNo,

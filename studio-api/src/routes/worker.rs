@@ -393,6 +393,45 @@ pub async fn worker_claim(
         .with_immediate_tx(move |tx| {
             ensure_worker_row(tx, &worker_id)?;
 
+            // Auto-recover stale LOCKED jobs left behind if worker laptop crashed/closed mid-job.
+            // Free stages (gemini_prompt/research) safely return to PENDING after 15 min.
+            tx.execute(
+                "UPDATE worker_jobs
+                 SET status = 'PENDING', worker_id = NULL, locked_at = NULL,
+                     error_message = 'Auto-unlock setelah worker terputus > 15 menit'
+                 WHERE status = 'LOCKED'
+                   AND job_type IN ('gemini_prompt', 'research')
+                   AND locked_at IS NOT NULL
+                   AND locked_at < datetime('now', '-15 minutes')",
+                [],
+            )?;
+            // Paid Flow stages are NEVER auto-retried (anti double-billing); mark FAILED clearly.
+            let mut stale_flow_stmt = tx.prepare(
+                "SELECT id, content_item_id FROM worker_jobs
+                 WHERE status = 'LOCKED'
+                   AND job_type = 'flow_render'
+                   AND locked_at IS NOT NULL
+                   AND locked_at < datetime('now', '-25 minutes')",
+            )?;
+            let stale_flows = stale_flow_stmt
+                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<i64>>(1)?)))?
+                .collect::<Result<Vec<_>, _>>()?;
+            drop(stale_flow_stmt);
+            for (sj_id, s_item_id) in stale_flows {
+                let msg = "Worker terputus saat render Google Flow > 25 menit (cek riwayat Flow dulu sebelum Coba Ulang).";
+                tx.execute(
+                    "UPDATE worker_jobs SET status = 'FAILED', error_message = ?1 WHERE id = ?2",
+                    rusqlite::params![msg, sj_id],
+                )?;
+                if let Some(iid) = s_item_id {
+                    tx.execute(
+                        "UPDATE content_items SET status = 'RENDER_FAILED', reject_reason = ?1, updated_at = datetime('now')
+                         WHERE id = ?2 AND status = 'RENDERING'",
+                        rusqlite::params![msg, iid],
+                    )?;
+                }
+            }
+
             // Prioritize finishing in-flight videos (flow_render -> gemini_prompt -> research)
             // so complete videos reach Meja QC instead of leaving items stuck in RENDERING.
             let job_opt: Option<(i64, Option<i64>, Option<i64>, String, Option<String>, i64)> = tx

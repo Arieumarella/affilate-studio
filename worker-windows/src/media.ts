@@ -134,23 +134,50 @@ export function cleanupOldRawVideos(rawDir: string, retentionDays: number): numb
   const cutoffMs = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
   let removed = 0;
 
-  for (const entry of fs.readdirSync(rawDir, { withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const lower = entry.name.toLowerCase();
-    if (!lower.endsWith('.mp4') && !lower.endsWith('.jpg') && !lower.endsWith('.png')) {
-      continue;
-    }
-    const fullPath = path.join(rawDir, entry.name);
-    try {
-      const stat = fs.statSync(fullPath);
-      if (stat.mtimeMs < cutoffMs) {
-        fs.unlinkSync(fullPath);
-        removed += 1;
+  const sweepDir = (dir: string, isSubdir: boolean) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name.startsWith('item_')) {
+          sweepDir(fullPath, true);
+          try {
+            if (fs.readdirSync(fullPath).length === 0) {
+              const stat = fs.statSync(fullPath);
+              if (stat.mtimeMs < cutoffMs) {
+                fs.rmdirSync(fullPath);
+              }
+            }
+          } catch {
+            // ignore busy/unreadable directory
+          }
+        }
+        continue;
       }
-    } catch {
-      // ignore unreadable entry
+      if (!entry.isFile()) continue;
+      const lower = entry.name.toLowerCase();
+      if (
+        !lower.endsWith('.mp4') &&
+        !lower.endsWith('.jpg') &&
+        !lower.endsWith('.png') &&
+        !lower.endsWith('.webp') &&
+        !lower.endsWith('.txt')
+      ) {
+        continue;
+      }
+      try {
+        const stat = fs.statSync(fullPath);
+        if (stat.mtimeMs < cutoffMs) {
+          fs.unlinkSync(fullPath);
+          removed += 1;
+        }
+      } catch {
+        // ignore unreadable entry
+      }
     }
-  }
+    void isSubdir;
+  };
+
+  sweepDir(rawDir, false);
   return removed;
 }
 

@@ -10,6 +10,7 @@ import argparse
 import asyncio
 import json
 import os
+import time
 from pathlib import Path
 from typing import Any
 
@@ -336,22 +337,33 @@ async def run_bridge(args: argparse.Namespace) -> None:
 
     requested_model = (args.model or "").strip()
     model_used = requested_model or "default"
-    gen_timeout_s = float(os.environ.get("GEMINI_GENERATE_TIMEOUT_S", "120"))
+    gen_timeout_s = float(os.environ.get("GEMINI_GENERATE_TIMEOUT_S", "90"))
+    # Keep total Python work comfortably under Node's GEMINI_TIMEOUT_MS (360s)
+    # so bridge always emits structured JSON instead of getting SIGTERM'd.
+    total_budget_s = float(os.environ.get("GEMINI_TOTAL_BUDGET_S", "240"))
+    deadline = time.monotonic() + total_budget_s
+
+    def remaining_budget(cap: float) -> float:
+        rem = deadline - time.monotonic()
+        if rem < 10.0:
+            raise TimeoutError(f"Batas waktu total bridge ({int(total_budget_s)}s) habis.")
+        return min(cap, rem)
 
     async def call_generate(prompt_text: str, use_model: str | None, timeout_s: float) -> Any:
+        bounded = remaining_budget(timeout_s)
         coro = (
             client.generate_content(prompt_text, files=files if files else None, model=use_model)
             if use_model
             else client.generate_content(prompt_text, files=files if files else None)
         )
-        return await asyncio.wait_for(coro, timeout=timeout_s)
+        return await asyncio.wait_for(coro, timeout=bounded)
 
     try:
         if requested_model:
             try:
                 response = await call_generate(prompt, requested_model, gen_timeout_s)
             except TimeoutError:
-                # gemini-helium can occasionally stall in [Recovery] polling; try default model once cleanly.
+                # gemini-helium can occasionally stall in [Recovery] polling; try default model once if budget allows.
                 model_used = "default_fallback"
                 response = await call_generate(prompt, None, gen_timeout_s)
             except Exception as model_exc:  # noqa: BLE001
@@ -372,7 +384,9 @@ async def run_bridge(args: argparse.Namespace) -> None:
             )
 
         repaired_in_bridge = False
-        if is_prompt_echo(text, prompt) or not has_real_json_object(text):
+        if (is_prompt_echo(text, prompt) or not has_real_json_object(text)) and (
+            deadline - time.monotonic() >= 25.0
+        ):
             # Reuse the already-authenticated client for 1 fast bounded retry instead of restarting uv/Python.
             nudge_prompt = (
                 "JANGAN menyalin atau mengulang instruksi! "
@@ -383,7 +397,7 @@ async def run_bridge(args: argparse.Namespace) -> None:
             )
             use_retry_model = requested_model if (model_used != "default_fallback" and requested_model) else None
             try:
-                retry_resp = await call_generate(nudge_prompt, use_retry_model, min(gen_timeout_s, 90.0))
+                retry_resp = await call_generate(nudge_prompt, use_retry_model, min(gen_timeout_s, 75.0))
                 retry_text = getattr(retry_resp, "text", "") or ""
                 if retry_text.strip():
                     text = retry_text
