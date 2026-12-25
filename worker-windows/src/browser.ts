@@ -146,16 +146,32 @@ export async function launchIsolatedBrowser(config: WorkerConfig): Promise<Brows
   return await chromium.launchPersistentContext(config.chromeProfileDir, launchOptions);
 }
 
-/** Kills the Chrome process we spawned (never the user's own Chrome windows). */
+/** Closes the Chrome process we spawned (graceful first so cookies flush, force-kill only if stuck). */
 export function disposeBrowser(): void {
   if (!spawnedChrome || spawnedChrome.pid === undefined) return;
   const pid = spawnedChrome.pid;
   spawnedChrome = null;
   try {
     if (process.platform === 'win32') {
-      spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+      spawnSync('taskkill', ['/PID', String(pid), '/T'], { stdio: 'ignore', timeout: 3000 });
+      const alive = () => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      const waitUntil = Date.now() + 2000;
+      while (Date.now() < waitUntil && alive()) {
+        // brief spin-free pause via Atomics on a local buffer
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+      }
+      if (alive()) {
+        spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+      }
     } else {
-      process.kill(pid);
+      process.kill(pid, 'SIGTERM');
     }
   } catch {
     // best effort

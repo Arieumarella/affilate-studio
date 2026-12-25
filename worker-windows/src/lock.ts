@@ -42,8 +42,30 @@ export function acquireWorkerLock(lockPath: string): LockHandle {
 
   if (!tryCreate()) {
     try {
-      const existing = JSON.parse(fs.readFileSync(lockPath, 'utf8')) as { pid?: number };
-      if (existing.pid && !isPidAlive(existing.pid)) {
+      const raw = fs.readFileSync(lockPath, 'utf8').trim();
+      let existing: { pid?: number } | null = null;
+      if (raw) {
+        try {
+          existing = JSON.parse(raw) as { pid?: number };
+        } catch {
+          existing = null;
+        }
+      }
+
+      if (!existing) {
+        // Recover from 0-byte or corrupted lock files left behind by sudden power loss.
+        const ageMs = Date.now() - fs.statSync(lockPath).mtimeMs;
+        if (ageMs > 2000) {
+          fs.unlinkSync(lockPath);
+          if (tryCreate()) {
+            // acquired after corrupted lock cleanup
+          } else {
+            throw new Error(`worker.lock sedang dipakai proses lain: ${lockPath}`);
+          }
+        } else {
+          throw new Error(`worker.lock sedang diinisialisasi proses lain: ${lockPath}`);
+        }
+      } else if (existing.pid && !isPidAlive(existing.pid)) {
         fs.unlinkSync(lockPath);
         if (!tryCreate()) {
           throw new Error(`worker.lock sedang dipakai proses lain: ${lockPath}`);
@@ -55,6 +77,7 @@ export function acquireWorkerLock(lockPath: string): LockHandle {
       }
     } catch (err) {
       if (err instanceof Error && err.message.startsWith('Worker lain')) throw err;
+      if (err instanceof Error && err.message.startsWith('worker.lock sedang')) throw err;
       throw new Error(`Gagal memperoleh worker.lock di ${lockPath}: ${String(err)}`);
     }
   }

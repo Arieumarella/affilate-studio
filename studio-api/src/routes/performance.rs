@@ -91,7 +91,11 @@ fn normalize_date(raw: Option<&str>) -> Option<String> {
             .enumerate()
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
         {
-            return Some(d.to_string());
+            let month: u32 = d[5..7].parse().ok()?;
+            let day: u32 = d[8..10].parse().ok()?;
+            if (1..=12).contains(&month) && (1..=31).contains(&day) {
+                return Some(d.to_string());
+            }
         }
     }
     None
@@ -108,9 +112,15 @@ fn insert_log(
             "product_title wajib diisi.".to_string(),
         ));
     }
-    if req.views < 0 || req.clicks < 0 || req.orders < 0 || req.commission_idr < 0.0 {
+    if req.views < 0
+        || req.clicks < 0
+        || req.orders < 0
+        || !req.commission_idr.is_finite()
+        || req.commission_idr < 0.0
+    {
         return Err(AppError::BadRequest(
-            "views, clicks, orders, dan commission_idr tidak boleh negatif.".to_string(),
+            "views, clicks, orders, dan commission_idr harus valid dan tidak boleh negatif."
+                .to_string(),
         ));
     }
     let platform = normalize_platform(req.platform.as_deref())?;

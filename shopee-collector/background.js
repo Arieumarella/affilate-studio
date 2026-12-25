@@ -5,10 +5,13 @@ const CONFIG_KEY = 'as_shopee_studio_cfg';
 const LAST_SYNC_KEY = 'as_shopee_last_sync';
 
 function isEligible(p) {
+  const sold = Math.max(Number(p.sold_total || 0), Number(p.sold_30d || 0));
   return (
-    p.commission_pct >= 5 &&
-    p.rating >= 4.6 &&
-    p.review_count >= 30 &&
+    Number(p.commission_pct || 0) >= 10 &&
+    Boolean(p.commission_xtra) &&
+    sold >= 100 &&
+    Number(p.rating || 0) >= 4.6 &&
+    Number(p.review_count || 0) >= 30 &&
     p.stock_ok !== false
   );
 }
@@ -83,6 +86,7 @@ async function syncKeywordToStudio(keyword, isManual) {
       ok: true,
       keyword: kw,
       status: data.status,
+      pool_count: data.pool_count ?? null,
       winner_title: data.winner_title || null,
       selection_score: data.selection_score ?? null,
       images_saved: data.images_saved ?? 0,

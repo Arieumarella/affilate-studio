@@ -154,15 +154,21 @@ async fn serve_media_inner(
         let mut resp = Response::new(Body::from(buf));
         *resp.status_mut() = StatusCode::PARTIAL_CONTENT;
         let h = resp.headers_mut();
-        h.insert(header::CONTENT_TYPE, HeaderValue::from_str(&content_type).unwrap());
+        h.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_str(&content_type)
+                .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
+        );
         h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
         h.insert(
             header::CONTENT_RANGE,
-            HeaderValue::from_str(&format!("bytes {start}-{end}/{total_len}")).unwrap(),
+            HeaderValue::from_str(&format!("bytes {start}-{end}/{total_len}"))
+                .unwrap_or_else(|_| HeaderValue::from_static("bytes */0")),
         );
         h.insert(
             header::CONTENT_LENGTH,
-            HeaderValue::from_str(&chunk_len.to_string()).unwrap(),
+            HeaderValue::from_str(&chunk_len.to_string())
+                .unwrap_or_else(|_| HeaderValue::from_static("0")),
         );
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private"));
         return Ok(resp);
@@ -174,11 +180,16 @@ async fn serve_media_inner(
     let mut resp = Response::new(Body::from(buf));
     *resp.status_mut() = StatusCode::OK;
     let h = resp.headers_mut();
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_str(&content_type).unwrap());
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_str(&content_type)
+            .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
+    );
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     h.insert(
         header::CONTENT_LENGTH,
-        HeaderValue::from_str(&total_len.to_string()).unwrap(),
+        HeaderValue::from_str(&total_len.to_string())
+            .unwrap_or_else(|_| HeaderValue::from_static("0")),
     );
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("private"));
     Ok(resp)
