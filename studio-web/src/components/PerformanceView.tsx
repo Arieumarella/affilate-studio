@@ -103,6 +103,11 @@ export function PerformanceView({
       setClicks('0');
       setOrders('0');
       setCommissionIdr('0');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Gagal menyimpan log performa.',
+        'err',
+      );
     } finally {
       setSaving(false);
     }
@@ -125,6 +130,11 @@ export function PerformanceView({
     try {
       await onImportCsv(csvText);
       setCsvText('');
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Gagal mengimpor CSV performa.',
+        'err',
+      );
     } finally {
       setImporting(false);
     }
