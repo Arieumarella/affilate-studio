@@ -207,7 +207,7 @@ export async function defaultGeminiBridgeRunner(params: {
 }
 
 const TRANSIENT_NET_ERROR_RE =
-  /curl:\s*\((?:6|7|18|28|35|52|55|56)\)|ConnectionError|Connection was reset|Connection reset|Recv failure|SSLError|SSL_ERROR|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|timed out|Temporary failure|Network is unreachable/i;
+  /curl:\s*\((?:6|7|18|28|35|52|55|56)\)|ConnectionError|Connection was reset|Connection reset|Recv failure|SSLError|SSL_ERROR|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|fetch failed|timed out|TimeoutError|TIMEOUT|Response not ready|\[Recovery\]|Temporary failure|Network is unreachable|killed\(signal=/i;
 
 export function isTransientNetworkError(detail: string): boolean {
   return TRANSIENT_NET_ERROR_RE.test(detail);

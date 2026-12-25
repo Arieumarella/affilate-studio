@@ -336,29 +336,33 @@ async def run_bridge(args: argparse.Namespace) -> None:
 
     requested_model = (args.model or "").strip()
     model_used = requested_model or "default"
+    gen_timeout_s = float(os.environ.get("GEMINI_GENERATE_TIMEOUT_S", "120"))
+
+    async def call_generate(prompt_text: str, use_model: str | None, timeout_s: float) -> Any:
+        coro = (
+            client.generate_content(prompt_text, files=files if files else None, model=use_model)
+            if use_model
+            else client.generate_content(prompt_text, files=files if files else None)
+        )
+        return await asyncio.wait_for(coro, timeout=timeout_s)
+
     try:
         if requested_model:
             try:
-                response = await client.generate_content(
-                    prompt,
-                    files=files if files else None,
-                    model=requested_model,
-                )
+                response = await call_generate(prompt, requested_model, gen_timeout_s)
+            except TimeoutError:
+                # gemini-helium can occasionally stall in [Recovery] polling; try default model once cleanly.
+                model_used = "default_fallback"
+                response = await call_generate(prompt, None, gen_timeout_s)
             except Exception as model_exc:  # noqa: BLE001
                 msg = str(model_exc).lower()
                 if "model" in msg or "invalid" in msg or "value" in msg or "unknown" in msg:
                     model_used = "default_fallback"
-                    response = await client.generate_content(
-                        prompt,
-                        files=files if files else None,
-                    )
+                    response = await call_generate(prompt, None, gen_timeout_s)
                 else:
                     raise
         else:
-            response = await client.generate_content(
-                prompt,
-                files=files if files else None,
-            )
+            response = await call_generate(prompt, None, gen_timeout_s)
 
         text = getattr(response, "text", "") or ""
         if not text.strip():
@@ -369,7 +373,7 @@ async def run_bridge(args: argparse.Namespace) -> None:
 
         repaired_in_bridge = False
         if is_prompt_echo(text, prompt) or not has_real_json_object(text):
-            # Reuse the already-authenticated client for 1 fast retry instead of restarting uv/Python.
+            # Reuse the already-authenticated client for 1 fast bounded retry instead of restarting uv/Python.
             nudge_prompt = (
                 "JANGAN menyalin atau mengulang instruksi! "
                 "Lihat foto produk asli yang terlampir, lalu balas LANGSUNG hanya 1 objek JSON murni "
@@ -377,21 +381,15 @@ async def run_bridge(args: argparse.Namespace) -> None:
                 "beat_summary_id, prompt_en), caption_tiktok, hashtags_tiktok, caption_shopee, hashtags_shopee.\n\n"
                 + prompt
             )
-            if model_used != "default_fallback" and requested_model:
-                retry_resp = await client.generate_content(
-                    nudge_prompt,
-                    files=files if files else None,
-                    model=requested_model,
-                )
-            else:
-                retry_resp = await client.generate_content(
-                    nudge_prompt,
-                    files=files if files else None,
-                )
-            retry_text = getattr(retry_resp, "text", "") or ""
-            if retry_text.strip():
-                text = retry_text
-                repaired_in_bridge = True
+            use_retry_model = requested_model if (model_used != "default_fallback" and requested_model) else None
+            try:
+                retry_resp = await call_generate(nudge_prompt, use_retry_model, min(gen_timeout_s, 90.0))
+                retry_text = getattr(retry_resp, "text", "") or ""
+                if retry_text.strip():
+                    text = retry_text
+                    repaired_in_bridge = True
+            except TimeoutError:
+                pass
 
         if is_authenticated(client):
             try:
@@ -418,6 +416,15 @@ async def run_bridge(args: argparse.Namespace) -> None:
         )
     except SystemExit:
         raise
+    except TimeoutError:
+        emit(
+            {
+                "ok": False,
+                "error_code": "TIMEOUT",
+                "error": f"Gemini Web timeout setelah {int(gen_timeout_s)}s (Response not ready / server lambat).",
+            },
+            exit_code=1,
+        )
     except Exception as exc:  # noqa: BLE001
         code = "AUTH_REQUIRED" if is_auth_error(exc) else "GENERATE_ERROR"
         emit(
