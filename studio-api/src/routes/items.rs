@@ -279,10 +279,30 @@ pub async fn item_action(
                          WHERE id = ?2",
                         rusqlite::params![new_status, id],
                     )?;
-                    let payload = serde_json::to_string(&json!({
-                        "content_item_id": id,
-                        "retry": true,
-                    }))?;
+                    // Preserve variant_index/variant_total/scenario_hint from the latest gemini_prompt job.
+                    let prev_payload: Option<String> = tx
+                        .query_row(
+                            "SELECT payload_json FROM worker_jobs
+                             WHERE content_item_id = ?1 AND job_type = 'gemini_prompt'
+                             ORDER BY id DESC LIMIT 1",
+                            [id],
+                            |r| r.get(0),
+                        )
+                        .optional()?
+                        .flatten();
+                    let mut payload_obj = serde_json::Map::new();
+                    if let Some(raw) = prev_payload {
+                        if let Ok(Value::Object(m)) = serde_json::from_str::<Value>(&raw) {
+                            for k in ["variant_index", "variant_total", "scenario_hint"] {
+                                if let Some(v) = m.get(k) {
+                                    payload_obj.insert(k.to_string(), v.clone());
+                                }
+                            }
+                        }
+                    }
+                    payload_obj.insert("content_item_id".to_string(), json!(id));
+                    payload_obj.insert("retry".to_string(), json!(true));
+                    let payload = serde_json::to_string(&Value::Object(payload_obj))?;
                     tx.execute(
                         "INSERT INTO worker_jobs (content_item_id, job_type, status, payload_json)
                          VALUES (?1, ?2, 'PENDING', ?3)",

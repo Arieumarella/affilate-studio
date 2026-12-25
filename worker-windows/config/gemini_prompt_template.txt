@@ -34,18 +34,18 @@ DATA PRODUK:
 - Memori performa historis:
 {{PERFORMANCE_MEMORY}}
 
-BALAS HANYA DENGAN JSON VALID (tanpa markdown fence):
+BALAS LANGSUNG HANYA DENGAN 1 OBJEK JSON MURNI (diawali { dan diakhiri }, tanpa markdown fence, tanpa menyalin/mengulang teks instruksi ini):
 {
   "scenes": [
     {
       "scene_no": 1,
       "mode": "generate",
-      "beat_summary_id": "Ringkasan adegan alami utuh 10-15 detik (Bahasa Indonesia)",
-      "prompt_en": "Vertical 9:16 candid everyday smartphone video..."
+      "beat_summary_id": "<ringkasan adegan alami utuh 10-15 detik dalam Bahasa Indonesia>",
+      "prompt_en": "<tulis prompt bahasa Inggris di sini mulai dari Vertical 9:16 candid everyday smartphone video...>"
     }
   ],
-  "caption_tiktok": "...",
-  "hashtags_tiktok": "#tiktokshop ...",
-  "caption_shopee": "...",
-  "hashtags_shopee": "#shopeevideo ..."
+  "caption_tiktok": "<tulis caption TikTok Bahasa Indonesia di sini>",
+  "hashtags_tiktok": "<#tiktokshop dan hashtag relevan>",
+  "caption_shopee": "<tulis caption Shopee Bahasa Indonesia di sini>",
+  "hashtags_shopee": "<#shopeevideo dan hashtag relevan>"
 }

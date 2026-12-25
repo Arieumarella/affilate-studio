@@ -19,6 +19,42 @@ def emit(payload: dict[str, Any], exit_code: int = 0) -> None:
     raise SystemExit(exit_code)
 
 
+def is_prompt_echo(text: str, prompt: str) -> bool:
+    """Detect when Gemini Web echoes back the prompt verbatim instead of answering."""
+    t = " ".join((text or "").split())
+    p = " ".join((prompt or "").split())
+    if not t:
+        return False
+    if p and len(p) >= 80 and t.startswith(p[:80]):
+        return True
+    if "ATURAN WAJIB:" in t and "DATA PRODUK:" in t:
+        return True
+    return False
+
+
+def has_real_json_object(text: str) -> bool:
+    """Quick structural check so we can retry inside the same open Gemini session."""
+    cleaned = (text or "").replace("```json", "").replace("```", "").strip()
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start < 0 or end <= start:
+        return False
+    try:
+        obj = json.loads(cleaned[start : end + 1])
+    except Exception:  # noqa: BLE001
+        return False
+    if not isinstance(obj, dict):
+        return False
+    scenes = obj.get("scenes")
+    if not isinstance(scenes, list) or not scenes:
+        return False
+    cap_tt = str(obj.get("caption_tiktok") or "").strip()
+    cap_sp = str(obj.get("caption_shopee") or "").strip()
+    if not cap_tt or not cap_sp or cap_tt == "..." or cap_sp == "..." or cap_tt.startswith("<"):
+        return False
+    return True
+
+
 def is_auth_error(exc: Exception) -> bool:
     name = type(exc).__name__.lower()
     msg = str(exc).lower()
@@ -331,6 +367,32 @@ async def run_bridge(args: argparse.Namespace) -> None:
                 exit_code=1,
             )
 
+        repaired_in_bridge = False
+        if is_prompt_echo(text, prompt) or not has_real_json_object(text):
+            # Reuse the already-authenticated client for 1 fast retry instead of restarting uv/Python.
+            nudge_prompt = (
+                "JANGAN menyalin atau mengulang instruksi! "
+                "Lihat foto produk asli yang terlampir, lalu balas LANGSUNG hanya 1 objek JSON murni "
+                "(diawali { dan diakhiri }) berisi key: scenes (tepat 1 item scene_no=1, mode='generate', "
+                "beat_summary_id, prompt_en), caption_tiktok, hashtags_tiktok, caption_shopee, hashtags_shopee.\n\n"
+                + prompt
+            )
+            if model_used != "default_fallback" and requested_model:
+                retry_resp = await client.generate_content(
+                    nudge_prompt,
+                    files=files if files else None,
+                    model=requested_model,
+                )
+            else:
+                retry_resp = await client.generate_content(
+                    nudge_prompt,
+                    files=files if files else None,
+                )
+            retry_text = getattr(retry_resp, "text", "") or ""
+            if retry_text.strip():
+                text = retry_text
+                repaired_in_bridge = True
+
         if is_authenticated(client):
             try:
                 persist_cookies(cookies_path, extra_cookies, getattr(client, "cookies", None))
@@ -349,6 +411,7 @@ async def run_bridge(args: argparse.Namespace) -> None:
                 "model_used": model_used,
                 "cookie_source": cookie_source,
                 "tier": tier_label,
+                "repaired_in_bridge": repaired_in_bridge,
                 "url": "https://gemini.google.com/app",
             },
             exit_code=0,

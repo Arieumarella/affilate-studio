@@ -84,6 +84,10 @@ export function extractJsonObject(rawText: string): Record<string, unknown> | nu
 }
 
 export function parseAndValidateGeminiJson(rawText: string): ParsedGeminiOutput {
+  if (/ATURAN WAJIB:/i.test(rawText) && /DATA PRODUK:/i.test(rawText)) {
+    throw new Error('Gemini mengulang teks prompt (echo), bukan JSON hasil.');
+  }
+
   const obj = extractJsonObject(rawText);
   if (!obj) {
     throw new Error('Output Gemini tidak berisi JSON valid.');
@@ -94,12 +98,22 @@ export function parseAndValidateGeminiJson(rawText: string): ParsedGeminiOutput 
     throw new Error('JSON Gemini tidak memiliki array "scenes".');
   }
 
+  const isPlaceholder = (s: string): boolean => {
+    const t = s.trim();
+    return (
+      !t ||
+      t === '...' ||
+      (t.startsWith('<') && t.endsWith('>')) ||
+      t === 'Vertical 9:16 candid everyday smartphone video...'
+    );
+  };
+
   const scenes: ParsedGeminiScene[] = rawScenes.map((entry, idx) => {
     const sc = (entry || {}) as Record<string, unknown>;
     const sceneNo = Number(sc.scene_no) || idx + 1;
     const promptEn = String(sc.prompt_en || '').trim();
-    if (!promptEn) {
-      throw new Error(`Scene ${sceneNo} dari Gemini tidak memiliki prompt_en.`);
+    if (isPlaceholder(promptEn)) {
+      throw new Error(`Scene ${sceneNo} dari Gemini tidak memiliki prompt_en asli.`);
     }
     return {
       scene_no: sceneNo,
@@ -114,8 +128,8 @@ export function parseAndValidateGeminiJson(rawText: string): ParsedGeminiOutput 
   const captionShopee = String(obj.caption_shopee || '').trim();
   const hashtagsShopee = String(obj.hashtags_shopee || '').trim();
 
-  if (!captionTiktok || !captionShopee) {
-    throw new Error('JSON Gemini wajib mengisi caption_tiktok dan caption_shopee terpisah.');
+  if (isPlaceholder(captionTiktok) || isPlaceholder(captionShopee)) {
+    throw new Error('JSON Gemini wajib mengisi caption_tiktok dan caption_shopee asli.');
   }
 
   return {
@@ -266,7 +280,7 @@ export class GeminiWebApiAdapter {
     }
 
     const promptFile = path.join(workDir, `gemini_prompt_${job.id}.txt`);
-    const maxAttempts = 2;
+    const maxAttempts = 3;
     const maxNetRetries = 3;
     const netBackoffsMs = [5000, 12000, 25000];
     let netRetriesUsed = 0;
@@ -342,7 +356,7 @@ export class GeminiWebApiAdapter {
           console.warn(
             `[gemini] JSON tidak valid (${lastError.message}). Meminta perbaikan otomatis...`,
           );
-          activePrompt = `${basePrompt}\n\nPERINGATAN: Balasan sebelumnya bukan JSON valid (${lastError.message}). Balas HANYA objek JSON murni sesuai format di atas tanpa teks tambahan.`;
+          activePrompt = `PERINGATAN: Balasan sebelumnya bukan JSON valid (${lastError.message}). JANGAN salin/ulangi instruksi di bawah! Balas LANGSUNG hanya 1 objek JSON murni (diawali { dan diakhiri }).\n\n${basePrompt}`;
         }
       }
     }
